@@ -1,0 +1,21 @@
+import os
+
+def env(name, default=""):
+    return os.environ.get(name, default)
+
+# Which Lichess broadcasts to auto-stream (matched against the tournament name, case-insensitive).
+WATCH = [s.strip().lower() for s in env("WATCH_KEYWORDS", "world championship,candidates").split(",") if s.strip()]
+
+W, H = 1280, 720
+FPS = int(env("FPS", "5"))
+VIDEO_BITRATE = env("VIDEO_BITRATE", "2500k")
+POLL_SECONDS = float(env("POLL_SECONDS", "4"))
+MAX_SECONDS = int(env("MAX_SECONDS", str(5 * 3600 + 45 * 60)))  # stay under the 6h GitHub Actions limit
+POST_GAME_SECONDS = int(env("POST_GAME_SECONDS", "90"))
+CHANNEL_TAG = env("CHANNEL_TAG", "@CheckmateGenz")
+
+# YouTube: either full API (auto-creates a titled broadcast) or a plain stream key.
+YT_CLIENT_ID = env("YT_CLIENT_ID")
+YT_CLIENT_SECRET = env("YT_CLIENT_SECRET")
+YT_LIVE_REFRESH_TOKEN = env("YT_LIVE_REFRESH_TOKEN")
+YT_STREAM_KEY = env("YT_STREAM_KEY")

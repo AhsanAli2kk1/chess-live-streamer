@@ -1,0 +1,25 @@
+# chess-live-streamer
+
+Auto-streams live chess broadcasts (World Championship, Candidates, ...) to YouTube as a rendered board with
+clocks, move list and Stockfish eval. Runs free on GitHub Actions (public repo). No official video/audio is used.
+
+## One-time setup
+1. Create a **public** GitHub repo named `chess-live-streamer` and upload everything in this folder.
+2. YouTube: make sure live streaming is enabled on the channel (Studio -> Create -> Go live; can take up to 24h).
+3. Get a live-capable token (one time, on your PC):
+   `pip install google-auth-oauthlib` then `python scripts/get_refresh_token.py client_secret.json`
+   (reuse the same Google Cloud OAuth client as checkmategenz-bot; download its client_secret.json).
+4. Repo -> Settings -> Secrets and variables -> Actions -> add secrets:
+   `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_LIVE_REFRESH_TOKEN`
+   (Fallback instead of 2-3: a single secret `YT_STREAM_KEY` from YouTube Studio -> Go live -> Stream key; then you may need to press "Go live" in Studio.)
+5. Optional variable `WATCH_KEYWORDS` (default `world championship,candidates`), e.g. add `tata steel,grand chess tour`.
+
+## Use
+- Automatic: the workflow checks Lichess every ~10 min; when a matching round is live it creates a YouTube broadcast
+  (title: "A vs B LIVE | event | Analysis", public, auto-start/auto-stop) and streams until the game ends.
+- Manual: Actions -> live-chess-stream -> Run workflow (optionally give a Lichess broadcast round id).
+- Local test: `python -m streamer.main --pgn samples/sample.pgn --dry-run --seconds 15` -> writes out.mp4.
+
+## Make a Short from any game
+`python -m streamer.short samples/game6.pgn short.mp4` -> vertical 1080x1920 replay (~50s) with clocks, eval bar
+(needs `stockfish`), think-time captions and the biggest eval swing flagged.

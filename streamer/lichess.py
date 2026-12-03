@@ -1,0 +1,81 @@
+"""Lichess broadcast access (public, no token needed)."""
+import io, time
+import chess.pgn
+import requests
+from .config import WATCH
+
+BASE = "https://lichess.org"
+S = requests.Session()
+S.headers["User-Agent"] = "chess-live-streamer (personal YouTube commentary bot)"
+
+
+def _get(url, **kw):
+    r = S.get(url, timeout=20, **kw)
+    if r.status_code == 429:
+        time.sleep(60)
+        r = S.get(url, timeout=20, **kw)
+    r.raise_for_status()
+    return r
+
+
+def _is_live(rd):
+    if rd.get("ongoing"):
+        return True
+    starts = rd.get("startsAt")
+    if starts and not rd.get("finished"):
+        age = time.time() - starts / 1000
+        return 0 <= age < 8 * 3600
+    return False
+
+
+def find_live_rounds(keywords=None):
+    """Return [{'round_id','round_name','tour_name'}] for live broadcast rounds matching keywords."""
+    keywords = WATCH if keywords is None else keywords
+    data = _get(f"{BASE}/api/broadcast/top").json()
+    out = []
+    for item in data.get("active", []):
+        tour = item.get("tour", {})
+        name = tour.get("name", "")
+        if keywords and not any(k in name.lower() for k in keywords):
+            continue
+        rounds = list(item.get("rounds", []))
+        if item.get("round"):
+            rounds.append(item["round"])
+        for rd in rounds:
+            if rd.get("id") and _is_live(rd):
+                out.append({"round_id": rd["id"], "round_name": rd.get("name", ""), "tour_name": name})
+    seen, uniq = set(), []
+    for r in out:
+        if r["round_id"] not in seen:
+            seen.add(r["round_id"]); uniq.append(r)
+    return uniq
+
+
+def parse_games(pgn_text):
+    games, f = [], io.StringIO(pgn_text)
+    while True:
+        g = chess.pgn.read_game(f)
+        if g is None:
+            break
+        games.append(g)
+    return games
+
+
+def fetch_round_games(round_id):
+    r = _get(f"{BASE}/api/broadcast/round/{round_id}.pgn", params={"clocks": "true", "comments": "true"})
+    return parse_games(r.text)
+
+
+def _elo(g):
+    try:
+        return int(g.headers.get("WhiteElo", 0)) + int(g.headers.get("BlackElo", 0))
+    except ValueError:
+        return 0
+
+
+def pick_game(games):
+    """Prefer an ongoing game (highest rated); otherwise the last game."""
+    live = [g for g in games if g.headers.get("Result", "*") == "*"]
+    if live:
+        return max(live, key=_elo), True
+    return (games[-1] if games else None), False

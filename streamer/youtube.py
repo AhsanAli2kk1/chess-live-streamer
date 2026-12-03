@@ -1,0 +1,48 @@
+"""Create a titled, auto-start/auto-stop YouTube live broadcast via the Data API (needs the 'youtube' OAuth scope)."""
+import datetime as dt
+import requests
+from . import config as C
+
+API = "https://www.googleapis.com/youtube/v3"
+
+
+def _token():
+    r = requests.post("https://oauth2.googleapis.com/token", data={
+        "client_id": C.YT_CLIENT_ID, "client_secret": C.YT_CLIENT_SECRET,
+        "refresh_token": C.YT_LIVE_REFRESH_TOKEN, "grant_type": "refresh_token"}, timeout=20)
+    r.raise_for_status()
+    return r.json()["access_token"]
+
+
+def api_enabled():
+    return bool(C.YT_CLIENT_ID and C.YT_CLIENT_SECRET and C.YT_LIVE_REFRESH_TOKEN)
+
+
+def create_broadcast(title, description):
+    """Returns dict(broadcast_id, rtmp_url, token)."""
+    h = {"Authorization": f"Bearer {_token()}"}
+    start = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    b = requests.post(f"{API}/liveBroadcasts", params={"part": "snippet,contentDetails,status"}, headers=h, timeout=30, json={
+        "snippet": {"title": title[:100], "description": description, "scheduledStartTime": start},
+        "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
+        "contentDetails": {"enableAutoStart": True, "enableAutoStop": True, "enableDvr": True,
+                           "latencyPreference": "low", "monitorStream": {"enableMonitorStream": False}},
+    })
+    b.raise_for_status(); bid = b.json()["id"]
+    s = requests.post(f"{API}/liveStreams", params={"part": "snippet,cdn,contentDetails"}, headers=h, timeout=30, json={
+        "snippet": {"title": title[:100]},
+        "cdn": {"frameRate": "variable", "ingestionType": "rtmp", "resolution": "variable"},
+        "contentDetails": {"isReusable": False}})
+    s.raise_for_status(); sj = s.json()
+    ing = sj["cdn"]["ingestionInfo"]
+    bind = requests.post(f"{API}/liveBroadcasts/bind", params={"id": bid, "part": "id,contentDetails", "streamId": sj["id"]}, headers=h, timeout=30)
+    bind.raise_for_status()
+    return {"broadcast_id": bid, "rtmp_url": f"{ing['ingestionAddress']}/{ing['streamName']}"}
+
+
+def complete_broadcast(bid):
+    try:
+        h = {"Authorization": f"Bearer {_token()}"}
+        requests.post(f"{API}/liveBroadcasts/transition", params={"broadcastStatus": "complete", "id": bid, "part": "status"}, headers=h, timeout=30)
+    except Exception:
+        pass

@@ -1,0 +1,4 @@
+out.mp4
+__pycache__/
+*.pyc
+client_secret.json

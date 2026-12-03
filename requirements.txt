@@ -1,0 +1,4 @@
+requests>=2.31
+chess>=1.10
+cairosvg>=2.7
+Pillow>=10.0
