@@ -6,9 +6,9 @@ def main():
     try:
         rounds = lichess.find_live_rounds()
     except Exception as e:
-        print("check error:", e, file=sys.stderr); rounds = []
+        print(f"::warning title=live-check error::{type(e).__name__}: {e}"); rounds = []
     live = "true" if rounds else "false"
-    print("live rounds:", rounds)
+    print(f"::notice title=live-check::live rounds matching WATCH_KEYWORDS: {rounds}")
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a") as f: f.write(f"live={live}\n")
