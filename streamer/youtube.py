@@ -24,7 +24,7 @@ def create_broadcast(title, description):
     start = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
     b = requests.post(f"{API}/liveBroadcasts", params={"part": "snippet,contentDetails,status"}, headers=h, timeout=30, json={
         "snippet": {"title": title[:100], "description": description, "scheduledStartTime": start},
-        "status": {"privacyStatus": "unlisted", "selfDeclaredMadeForKids": False},
+        "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
         "contentDetails": {"enableAutoStart": True, "enableAutoStop": True, "enableDvr": True,
                            "latencyPreference": "low", "monitorStream": {"enableMonitorStream": False}},
     })
