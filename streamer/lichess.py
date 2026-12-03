@@ -24,7 +24,7 @@ def _is_live(rd):
     starts = rd.get("startsAt")
     if starts and not rd.get("finished"):
         age = time.time() - starts / 1000
-        return 0 <= age < 8 * 3600
+        return 0 <= age < 30 * 60  # just started; the 'ongoing' flag can lag a little
     return False
 
 

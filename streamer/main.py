@@ -77,6 +77,8 @@ def run(args):
     while sh.state is None and not sh.finished: time.sleep(0.5)
     if sh.state is None: return 1
     st = sh.state
+    if not sh.live and not args.pgn and not args.round_id:
+        print("Round has no game in progress; not creating a broadcast."); sh.finished = True; an.stop(); return 0
 
     bid, sink = None, None
     if not args.dry_run:

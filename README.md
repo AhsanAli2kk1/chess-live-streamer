@@ -12,7 +12,7 @@ clocks, move list and Stockfish eval. Runs free on GitHub Actions (public repo).
 4. Repo -> Settings -> Secrets and variables -> Actions -> add secrets:
    `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_LIVE_REFRESH_TOKEN`
    (Fallback instead of 2-3: a single secret `YT_STREAM_KEY` from YouTube Studio -> Go live -> Stream key; then you may need to press "Go live" in Studio.)
-5. Optional variable `WATCH_KEYWORDS` (default `world championship,candidates`), e.g. add `tata steel,grand chess tour`.
+5. Optional variable `WATCH_KEYWORDS` (default `world chess championship,world championship,candidates`), e.g. add `tata steel,grand chess tour`.
 
 ## Use
 - Automatic: the workflow checks Lichess every ~10 min; when a matching round is live it creates a YouTube broadcast

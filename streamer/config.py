@@ -4,7 +4,7 @@ def env(name, default=""):
     return os.environ.get(name, default)
 
 # Which Lichess broadcasts to auto-stream (matched against the tournament name, case-insensitive).
-WATCH = [s.strip().lower() for s in env("WATCH_KEYWORDS", "world championship,candidates").split(",") if s.strip()]
+WATCH = [s.strip().lower() for s in env("WATCH_KEYWORDS", "world chess championship,world championship,candidates").split(",") if s.strip()]
 
 W, H = 1280, 720
 FPS = int(env("FPS", "5"))
