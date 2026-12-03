@@ -79,3 +79,13 @@ def pick_game(games):
     if live:
         return max(live, key=_elo), True
     return (games[-1] if games else None), False
+
+
+def active_summary(limit=8):
+    """Debug helper: [(tour name, round name, ongoing?)] for what Lichess lists as active."""
+    data = _get(f"{BASE}/api/broadcast/top").json()
+    out = []
+    for item in data.get("active", [])[:limit]:
+        rd = item.get("round") or (item.get("rounds") or [{}])[-1]
+        out.append((item.get("tour", {}).get("name"), rd.get("name"), rd.get("ongoing")))
+    return out
