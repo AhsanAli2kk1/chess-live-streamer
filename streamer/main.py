@@ -88,6 +88,12 @@ def run(args):
         if youtube.api_enabled():
             b = youtube.create_broadcast(title, desc); bid, sink = b["broadcast_id"], b["rtmp_url"]
             print("YouTube broadcast:", f"https://youtube.com/watch?v={bid}")
+            try:
+                from .thumbnail import make_thumbnail
+                youtube.set_thumbnail(bid, make_thumbnail(st, event))
+                print("Thumbnail set")
+            except Exception as e:  # never let a thumbnail problem stop the stream
+                print(f"::warning title=thumbnail failed::{type(e).__name__}: {e}")
         elif C.YT_STREAM_KEY:
             sink = f"rtmp://a.rtmp.youtube.com/live2/{C.YT_STREAM_KEY}"
         else:

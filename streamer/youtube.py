@@ -46,3 +46,11 @@ def complete_broadcast(bid):
         requests.post(f"{API}/liveBroadcasts/transition", params={"broadcastStatus": "complete", "id": bid, "part": "status"}, headers=h, timeout=30)
     except Exception:
         pass
+
+
+def set_thumbnail(bid, path):
+    """Upload a custom thumbnail (channel must be phone-verified for custom thumbnails)."""
+    h = {"Authorization": f"Bearer {_token()}", "Content-Type": "image/jpeg"}
+    r = requests.post("https://www.googleapis.com/upload/youtube/v3/thumbnails/set", params={"videoId": bid},
+                      headers=h, data=open(path, "rb").read(), timeout=60)
+    r.raise_for_status()
