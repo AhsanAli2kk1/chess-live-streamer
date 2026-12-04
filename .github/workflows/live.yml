@@ -36,7 +36,20 @@ jobs:
           if [ -n "${{ github.event.inputs.round_id }}" ]; then echo "live=true" >> "$GITHUB_OUTPUT"; else python -m streamer.check; fi
       - name: Install ffmpeg, Stockfish, fonts
         if: steps.check.outputs.live == 'true'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg stockfish libcairo2 fonts-dejavu-core
+        timeout-minutes: 8
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          need=""
+          command -v ffmpeg >/dev/null || need="$need ffmpeg"
+          { command -v stockfish >/dev/null || [ -x /usr/games/stockfish ]; } || need="$need stockfish"
+          fc-list 2>/dev/null | grep -qi dejavu || need="$need fonts-dejavu-core"
+          ldconfig -p | grep -q libcairo.so.2 || need="$need libcairo2"
+          echo "missing packages:${need:- none}"
+          if [ -n "$need" ]; then
+            sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -qq
+            sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq --no-install-recommends $need
+          fi
+          ffmpeg -version | head -1
       - name: Stream to YouTube
         if: steps.check.outputs.live == 'true'
         env:
