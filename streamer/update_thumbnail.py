@@ -1,31 +1,41 @@
-"""Re-generate and upload the thumbnail of broadcast(s) that are live on the channel right now."""
+"""Give recent broadcasts on the channel the new-style thumbnail (live ones and just-finished recordings).
+Skips broadcasts created by the new code (title starts with the red dot), which already have one."""
+import re, sys
 import requests
-from . import lichess, youtube
-from .main import game_state
+from . import youtube
 from .thumbnail import make_thumbnail
-from .commentary import short
+
+
+def parse_old(title):
+    m = re.match(r"^(.*?) vs (.*?) LIVE \| (.*?) \| ", title)
+    if not m: return None
+    tour, _, rnd = m.group(3).partition(" – ")
+    return m.group(1), m.group(2), tour.strip(), rnd.strip()
 
 
 def main():
-    h = {"Authorization": f"Bearer {youtube._token()}"}
-    r = requests.get(f"{youtube.API}/liveBroadcasts", params={"part": "id,snippet,status", "broadcastStatus": "active", "maxResults": 10}, headers=h, timeout=30)
-    r.raise_for_status(); broadcasts = r.json().get("items", [])
-    rounds = lichess.find_live_rounds()
-    print("active broadcasts:", [(b["id"], b["snippet"]["title"]) for b in broadcasts], "| live rounds:", rounds)
-    for b in broadcasts:
-        title = b["snippet"]["title"].lower()
-        cand = None
-        for rd in rounds:
-            g, live = lichess.pick_game(lichess.fetch_round_games(rd["round_id"]))
-            if g and short(g.headers.get("White")).lower() in title and short(g.headers.get("Black")).lower() in title:
-                cand = (rd, g); break
-        if not cand and len(rounds) == 1 and len(broadcasts) == 1:
-            rd = rounds[0]; g, _ = lichess.pick_game(lichess.fetch_round_games(rd["round_id"])); cand = (rd, g)
-        if not cand:
-            print("no matching round for", b["id"]); continue
-        rd, g = cand
-        youtube.set_thumbnail(b["id"], make_thumbnail(game_state(g, rd["tour_name"]), rd["tour_name"], rd["round_name"]))
-        print(f"::notice title=thumbnail updated::{b['id']} -> {rd['tour_name']} {rd['round_name']}")
+    try:
+        h = {"Authorization": f"Bearer {youtube._token()}"}
+        r = requests.get(f"{youtube.API}/liveBroadcasts", params={"part": "id,snippet,status", "broadcastStatus": "all", "maxResults": 8}, headers=h, timeout=30)
+        if r.status_code != 200:
+            print(f"::error title=list broadcasts failed::{r.status_code} {r.text[:300]}"); sys.exit(1)
+        items = r.json().get("items", [])
+        print("broadcasts:", [(i["id"], i["snippet"]["title"], i["status"]["lifeCycleStatus"]) for i in items])
+        done = 0
+        for i in items:
+            title = i["snippet"]["title"]
+            if title.startswith("🔴"): continue
+            p = parse_old(title)
+            if not p: continue
+            w, b, tour, rnd = p
+            try:
+                youtube.set_thumbnail(i["id"], make_thumbnail({"white": w, "black": b, "welo": "", "belo": ""}, tour, rnd))
+                print(f"::notice title=thumbnail updated::{i['id']} {tour} {rnd}"); done += 1
+            except Exception as e:
+                print(f"::error title=thumbnail failed for {i['id']}::{type(e).__name__}: {str(e)[:300]}")
+        print("updated:", done)
+    except Exception as e:
+        print(f"::error title=updater crashed::{type(e).__name__}: {str(e)[:300]}"); sys.exit(1)
 
 
 main()
