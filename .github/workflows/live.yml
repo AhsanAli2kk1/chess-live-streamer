@@ -20,6 +20,8 @@ jobs:
   stream:
     runs-on: ubuntu-latest
     timeout-minutes: 355
+    env:
+      WATCH_KEYWORDS: ${{ vars.WATCH_KEYWORDS || 'world chess championship,world championship,candidates' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,6 +44,5 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_LIVE_REFRESH_TOKEN: ${{ secrets.YT_LIVE_REFRESH_TOKEN }}
           YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
-          WATCH_KEYWORDS: ${{ vars.WATCH_KEYWORDS || 'world chess championship,world championship,candidates' }}
         run: |
           python -m streamer.main ${{ github.event.inputs.round_id && format('--round-id {0}', github.event.inputs.round_id) || '' }}
