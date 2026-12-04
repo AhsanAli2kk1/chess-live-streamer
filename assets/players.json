@@ -1,0 +1,15 @@
+{
+  "_help": "key = lowercase surname. display = name on thumbnail, country + flag (ISO2) optional, photo = file in assets/players/, priority = higher goes on the LEFT (default 0).",
+  "gukesh":   {"display": "GUKESH D.", "country": "INDIA",      "flag": "in", "photo": "gukesh.jpg",   "priority": 10},
+  "sindarov": {"display": "SINDAROV",  "country": "UZBEKISTAN", "flag": "uz", "photo": "sindarov.jpg"},
+  "carlsen":  {"display": "CARLSEN",   "country": "NORWAY",     "flag": "no"},
+  "caruana":  {"display": "CARUANA",   "country": "USA",        "flag": "us"},
+  "nakamura": {"display": "NAKAMURA",  "country": "USA",        "flag": "us"},
+  "firouzja": {"display": "FIROUZJA",  "country": "FRANCE",     "flag": "fr"},
+  "praggnanandhaa": {"display": "PRAGGNANANDHAA", "country": "INDIA", "flag": "in"},
+  "erigaisi": {"display": "ERIGAISI",  "country": "INDIA",      "flag": "in"},
+  "abdusattorov": {"display": "ABDUSATTOROV", "country": "UZBEKISTAN", "flag": "uz"},
+  "ding":     {"display": "DING LIREN", "country": "CHINA",     "flag": "cn"},
+  "nepomniachtchi": {"display": "NEPOMNIACHTCHI", "country": "FIDE", "flag": ""},
+  "anand":    {"display": "ANAND",     "country": "INDIA",      "flag": "in"}
+}

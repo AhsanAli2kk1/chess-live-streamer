@@ -2,40 +2,62 @@ name: live-chess-stream
 
 on:
   schedule:
-    - cron: "*/10 * * * *"      # check for live matches every ~10 min (GitHub may delay it a few minutes)
+    - cron: "*/10 * * * *"      # GitHub may delay/skip this; an external pinger (see README) makes it reliable
   workflow_dispatch:
     inputs:
       round_id:
         description: "Optional Lichess broadcast round id to stream now (leave empty = auto-detect)"
         required: false
 
-concurrency:
-  group: live-stream
-  cancel-in-progress: false      # never kill a running stream; extra runs just wait
-
 permissions:
   contents: read
 
 jobs:
-  stream:
+  detect:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 5
+    outputs:
+      rounds: ${{ steps.check.outputs.rounds }}
     env:
-      WATCH_KEYWORDS: ${{ vars.WATCH_KEYWORDS || 'world chess championship,world championship,candidates' }}
+      WATCH_KEYWORDS: ${{ vars.WATCH_KEYWORDS }}
+      MAX_STREAMS: ${{ vars.MAX_STREAMS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install Python deps
-        run: pip install -r requirements.txt
-      - name: Check for a live match
+      - run: pip install -r requirements.txt
+      - name: Find live important rounds
         id: check
-        run: |
-          if [ -n "${{ github.event.inputs.round_id }}" ]; then echo "live=true" >> "$GITHUB_OUTPUT"; else python -m streamer.check; fi
+        env:
+          INPUT_ROUND: ${{ github.event.inputs.round_id }}
+        run: python -m streamer.check
+
+  stream:
+    needs: detect
+    if: needs.detect.outputs.rounds != '[]' && needs.detect.outputs.rounds != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        round: ${{ fromJSON(needs.detect.outputs.rounds) }}
+    concurrency:
+      group: stream-${{ matrix.round.round_id }}
+      cancel-in-progress: false      # never kill a running stream; duplicate runs for the same round just wait
+    env:
+      WATCH_KEYWORDS: ${{ vars.WATCH_KEYWORDS }}
+      TOUR_NAME: ${{ matrix.round.tour_name }}
+      ROUND_NAME: ${{ matrix.round.round_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
       - name: Install ffmpeg, Stockfish, fonts
-        if: steps.check.outputs.live == 'true'
         timeout-minutes: 8
         run: |
           export DEBIAN_FRONTEND=noninteractive
@@ -51,11 +73,9 @@ jobs:
           fi
           ffmpeg -version | head -1
       - name: Stream to YouTube
-        if: steps.check.outputs.live == 'true'
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_LIVE_REFRESH_TOKEN: ${{ secrets.YT_LIVE_REFRESH_TOKEN }}
           YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
-        run: |
-          python -m streamer.main ${{ github.event.inputs.round_id && format('--round-id {0}', github.event.inputs.round_id) || '' }}
+        run: python -m streamer.main --round-id "${{ matrix.round.round_id }}" --auto

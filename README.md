@@ -30,3 +30,15 @@ clocks, move list and Stockfish eval. Runs free on GitHub Actions (public repo).
 - `assets/music.m4a` is an original synthesized ambient loop (made by `scripts/make_music.py`), played quietly under the
   stream. Replace it with your own royalty-free track any time; set `MUSIC_VOLUME` (default 0.22) to change the level.
 - Each broadcast also gets an auto-generated thumbnail (`streamer/thumbnail.py`).
+
+## More events, thumbnails, music
+- Streams every *important* event (World Championship, Candidates, World Cup, Grand Swiss, Olympiad, Norway Chess,
+  Tata Steel, Grand Chess Tour, ...) - see `DEFAULT_WATCH` in `streamer/config.py`; override with repo variable
+  `WATCH_KEYWORDS` (comma-separated, most important first). Up to 3 games stream at the same time (`MAX_STREAMS`).
+- Thumbnails: player photos in `assets/players/<surname>.jpg`, names/flags in `assets/players.json`, optional event logo
+  `assets/logo.png`. Unknown players get a clean text-only thumbnail.
+- Music: every track in `assets/music/` is shuffled into a loop. Add your own royalty-free mp3/m4a files there.
+- Fix the thumbnail of a stream that is already live: Actions -> update-live-thumbnail -> Run workflow.
+- Reliable timing: GitHub's own cron can be skipped for hours. Use https://cron-job.org (free) to call
+  POST https://api.github.com/repos/<you>/chess-live-streamer/actions/workflows/live.yml/dispatches every 5 min,
+  body {"ref":"main"}, header Authorization: Bearer <fine-grained token, Actions: read/write on this repo only>.

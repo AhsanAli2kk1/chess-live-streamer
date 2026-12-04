@@ -54,3 +54,11 @@ def set_thumbnail(bid, path):
     r = requests.post("https://www.googleapis.com/upload/youtube/v3/thumbnails/set", params={"videoId": bid},
                       headers=h, data=open(path, "rb").read(), timeout=60)
     r.raise_for_status()
+
+
+def active_titles():
+    """Lower-cased titles of broadcasts that are live on the channel right now."""
+    h = {"Authorization": f"Bearer {_token()}"}
+    r = requests.get(f"{API}/liveBroadcasts", params={"part": "snippet", "broadcastStatus": "active", "maxResults": 25}, headers=h, timeout=30)
+    r.raise_for_status()
+    return [i["snippet"]["title"].lower() for i in r.json().get("items", [])]

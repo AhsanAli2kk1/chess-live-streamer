@@ -4,7 +4,7 @@
   python -m streamer.main --round-id XXXXXXXX  # force a specific Lichess broadcast round
   python -m streamer.main --pgn samples/sample.pgn --dry-run --seconds 15   # local test -> out.mp4
 """
-import argparse, os, subprocess, sys, threading, time
+import argparse, glob, os, random, subprocess, sys, tempfile, threading, time
 import chess, chess.pgn
 from . import config as C, lichess, render, youtube
 from .analysis import Analyzer
@@ -54,14 +54,32 @@ def poller(sh, an, round_id, event, pgn_file):
         time.sleep(C.POLL_SECONDS)
 
 
-MUSIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "music.m4a")
+MUSIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "music")
+
+
+def build_audio():
+    """All tracks in assets/music/ shuffled into one looping playlist file (None = silence)."""
+    files = [f for ext in ("m4a", "mp3", "wav", "ogg", "flac") for f in glob.glob(os.path.join(MUSIC_DIR, f"*.{ext}"))]
+    if not files: return None
+    random.shuffle(files)
+    if len(files) == 1: return files[0]
+    lst = os.path.join(tempfile.mkdtemp(), "list.txt")
+    with open(lst, "w") as f:
+        for p in files: f.write("file '%s'\n" % os.path.abspath(p).replace("'", "'\\''"))
+    out = os.path.join(os.path.dirname(lst), "playlist.m4a")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
+                    "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", out], check=True)
+    return out
 
 
 def start_ffmpeg(sink, dry_run, seconds):
     cmd = ["ffmpeg", "-loglevel", "warning", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{C.W}x{C.H}",
            "-r", str(C.FPS), "-i", "-"]
-    if os.path.exists(MUSIC):   # quiet looping background music (replace assets/music.m4a with your own anytime)
-        cmd += ["-stream_loop", "-1", "-i", MUSIC, "-af", f"volume={C.MUSIC_VOLUME}"]
+    audio = None
+    try: audio = build_audio()
+    except Exception as e: print(f"::warning title=music::{e}")
+    if audio:   # quiet looping background music
+        cmd += ["-stream_loop", "-1", "-i", audio, "-af", f"volume={C.MUSIC_VOLUME}"]
     else:
         cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
     cmd += ["-c:v", "libx264", "-preset", "veryfast", "-b:v", C.VIDEO_BITRATE, "-maxrate", C.VIDEO_BITRATE,
@@ -71,13 +89,15 @@ def start_ffmpeg(sink, dry_run, seconds):
 
 
 def run(args):
-    round_id, event = args.round_id, "Live Chess"
+    round_id = args.round_id
+    tour_name, round_name = args.tour or "Live Chess", args.round_name or ""
     if not args.pgn and not round_id:
         rounds = lichess.find_live_rounds()
         if not rounds:
             print("No live broadcast matching WATCH_KEYWORDS."); return 0
-        round_id = rounds[0]["round_id"]; event = f"{rounds[0]['tour_name']} – {rounds[0]['round_name']}"
-    elif args.pgn: event = "Sample Game"
+        round_id = rounds[0]["round_id"]; tour_name, round_name = rounds[0]["tour_name"], rounds[0]["round_name"]
+    elif args.pgn: tour_name, round_name = "Sample Game", ""
+    event = f"{tour_name} – {round_name}" if round_name else tour_name
     print("Streaming round", round_id or args.pgn)
 
     sh, an = Shared(), Analyzer()
@@ -85,20 +105,29 @@ def run(args):
     while sh.state is None and not sh.finished: time.sleep(0.5)
     if sh.state is None: return 1
     st = sh.state
-    if not sh.live and not args.pgn and not args.round_id:
+    if not sh.live and not args.pgn and (args.auto or not args.round_id):
         print("Round has no game in progress; not creating a broadcast."); sh.finished = True; an.stop(); return 0
 
     bid, sink = None, None
+    if not args.dry_run and youtube.api_enabled():   # never start a 2nd broadcast of a game that is already live
+        try:
+            from .commentary import short as _sh
+            a, b = _sh(st["white"]).lower(), _sh(st["black"]).lower()
+            if any(a in t and b in t for t in youtube.active_titles()):
+                print("This game is already being streamed on the channel; exiting."); sh.finished = True; an.stop(); return 0
+        except Exception as e:
+            print(f"::warning title=duplicate check failed::{e}")
     if not args.dry_run:
-        title = f"{st['white']} vs {st['black']} LIVE | {event} | Analysis"
+        from .commentary import short
+        title = f"🔴 LIVE: {short(st['white'])} vs {short(st['black'])} | {event} | Live Analysis"
         desc = ("Live board, engine evaluation and analysis of this game. Unofficial stream: no official video or audio is used. "
-                "Moves and clocks via the Lichess broadcast feed.")
+                "Moves and clocks via the Lichess broadcast feed.\nLichess round: " + str(round_id))
         if youtube.api_enabled():
             b = youtube.create_broadcast(title, desc); bid, sink = b["broadcast_id"], b["rtmp_url"]
             print("YouTube broadcast:", f"https://youtube.com/watch?v={bid}")
             try:
                 from .thumbnail import make_thumbnail
-                youtube.set_thumbnail(bid, make_thumbnail(st, event))
+                youtube.set_thumbnail(bid, make_thumbnail(st, tour_name, round_name))
                 print("Thumbnail set")
             except Exception as e:  # never let a thumbnail problem stop the stream
                 print(f"::warning title=thumbnail failed::{type(e).__name__}: {e}")
@@ -137,6 +166,7 @@ def run(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--round-id"); ap.add_argument("--pgn"); ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--round-id"); ap.add_argument("--pgn"); ap.add_argument("--auto", action="store_true")
+    ap.add_argument("--tour", default=os.environ.get("TOUR_NAME", "")); ap.add_argument("--round-name", default=os.environ.get("ROUND_NAME", "")); ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--seconds", type=int, default=0)
     sys.exit(run(ap.parse_args()))

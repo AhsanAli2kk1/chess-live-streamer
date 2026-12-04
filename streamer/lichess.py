@@ -36,16 +36,18 @@ def find_live_rounds(keywords=None):
     for item in data.get("active", []):
         tour = item.get("tour", {})
         name = tour.get("name", "")
-        if keywords and not any(k in name.lower() for k in keywords):
+        hits = [i for i, k in enumerate(keywords) if k in name.lower()]
+        if keywords and not hits:
             continue
+        prio = min(hits) if hits else 0
         rounds = list(item.get("rounds", []))
         if item.get("round"):
             rounds.append(item["round"])
         for rd in rounds:
             if rd.get("id") and _is_live(rd):
-                out.append({"round_id": rd["id"], "round_name": rd.get("name", ""), "tour_name": name})
+                out.append({"round_id": rd["id"], "round_name": rd.get("name", ""), "tour_name": name, "prio": prio})
     seen, uniq = set(), []
-    for r in out:
+    for r in sorted(out, key=lambda r: r["prio"]):
         if r["round_id"] not in seen:
             seen.add(r["round_id"]); uniq.append(r)
     return uniq

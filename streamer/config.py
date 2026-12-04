@@ -1,10 +1,16 @@
 import os
 
 def env(name, default=""):
-    return os.environ.get(name, default)
+    return os.environ.get(name) or default
+
+# Important events, most important first (also the order streams are prioritised in).
+DEFAULT_WATCH = ("world chess championship,world championship,candidates,world cup,grand swiss,olympiad,norway chess,"
+                 "tata steel,grand chess tour,sinquefield,superbet,freestyle,london chess classic,women's world,"
+                 "speed chess,champions chess tour,chennai grand masters")
+MAX_STREAMS = int(env("MAX_STREAMS", "3"))
 
 # Which Lichess broadcasts to auto-stream (matched against the tournament name, case-insensitive).
-WATCH = [s.strip().lower() for s in env("WATCH_KEYWORDS", "world chess championship,world championship,candidates").split(",") if s.strip()]
+WATCH = [s.strip().lower() for s in env("WATCH_KEYWORDS", DEFAULT_WATCH).split(",") if s.strip()]
 
 W, H = 1280, 720
 FPS = int(env("FPS", "5"))
@@ -19,4 +25,4 @@ YT_CLIENT_ID = env("YT_CLIENT_ID")
 YT_CLIENT_SECRET = env("YT_CLIENT_SECRET")
 YT_LIVE_REFRESH_TOKEN = env("YT_LIVE_REFRESH_TOKEN")
 YT_STREAM_KEY = env("YT_STREAM_KEY")
-MUSIC_VOLUME = env("MUSIC_VOLUME", "0.22")
+MUSIC_VOLUME = env("MUSIC_VOLUME", "0.35")
