@@ -3,7 +3,10 @@ Skips broadcasts created by the new code (title starts with the red dot), which 
 import re, sys
 import requests
 from . import youtube
-from .thumbnail import make_thumbnail
+try:
+    from .thumbnail import make_thumbnail
+except Exception as e:
+    print(f"::error title=thumbnail module import failed::{type(e).__name__}: {str(e)[:300]}"); sys.exit(1)
 
 
 def parse_old(title):
