@@ -23,3 +23,10 @@ clocks, move list and Stockfish eval. Runs free on GitHub Actions (public repo).
 ## Make a Short from any game
 `python -m streamer.short samples/game6.pgn short.mp4` -> vertical 1080x1920 replay (~50s) with clocks, eval bar
 (needs `stockfish`), think-time captions and the biggest eval swing flagged.
+
+## Commentary & audio (no voice needed)
+- On-screen captions are generated automatically from the clocks and Stockfish: long thinks (10+ min), time trouble
+  (under 10 / 5 / 1 min), big eval swings, queen trades, promotions and the result.
+- `assets/music.m4a` is an original synthesized ambient loop (made by `scripts/make_music.py`), played quietly under the
+  stream. Replace it with your own royalty-free track any time; set `MUSIC_VOLUME` (default 0.22) to change the level.
+- Each broadcast also gets an auto-generated thumbnail (`streamer/thumbnail.py`).

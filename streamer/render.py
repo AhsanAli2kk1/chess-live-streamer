@@ -1,5 +1,5 @@
 """Draw one 1280x720 frame: board, players, clocks, eval bar, moves."""
-import io
+import io, textwrap
 import chess, chess.svg, cairosvg
 from PIL import Image, ImageDraw, ImageFont
 from .config import W, H, CHANNEL_TAG
@@ -43,7 +43,7 @@ def bar_fraction(ev):
     return max(0.02, min(0.98, 0.5 + ev["cp"] / 1600))
 
 
-def draw_frame(st, ev):
+def draw_frame(st, ev, lines=None):
     im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im)
     d.text((30, 12), st["event"], font=font(26, True), fill=ACCENT)
     bx, by = 30, 88
@@ -66,11 +66,18 @@ def draw_frame(st, ev):
         d.text((px + 20, y), f"Engine {e}", font=font(26, True), fill=FG)
         d.text((px + 20, y + 34), ev.get("pv", ""), font=font(18), fill=MUTED); y += 78
     mv = st["moves_san"]
-    pairs = [(i // 2 + 1, mv[i], mv[i + 1] if i + 1 < len(mv) else "") for i in range(0, len(mv), 2)][-14:]
+    pairs = [(i // 2 + 1, mv[i], mv[i + 1] if i + 1 < len(mv) else "") for i in range(0, len(mv), 2)][-8:]
     for n, w, b in pairs:
         d.text((px + 20, y), f"{n}.", font=font(22), fill=MUTED)
         d.text((px + 80, y), w, font=font(22, True), fill=FG)
         d.text((px + 230, y), b, font=font(22, True), fill=FG); y += 30
+    if lines:
+        d.text((px + 20, 452), "COMMENTARY", font=font(16, True), fill=ACCENT)
+        yy = 480
+        for ln in lines[-3:]:
+            for part in textwrap.wrap(ln, 46)[:2]:
+                d.text((px + 20, yy), part, font=font(20), fill=FG); yy += 25
+            yy += 4
     d.text((px + 20, H - 62), f"Live commentary & analysis • {CHANNEL_TAG}", font=font(18), fill=MUTED)
     d.text((px + 20, H - 40), "Unofficial · moves via Lichess broadcast", font=font(14), fill=MUTED)
     return im

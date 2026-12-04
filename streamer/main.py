@@ -4,25 +4,26 @@
   python -m streamer.main --round-id XXXXXXXX  # force a specific Lichess broadcast round
   python -m streamer.main --pgn samples/sample.pgn --dry-run --seconds 15   # local test -> out.mp4
 """
-import argparse, subprocess, sys, threading, time
+import argparse, os, subprocess, sys, threading, time
 import chess, chess.pgn
 from . import config as C, lichess, render, youtube
 from .analysis import Analyzer
+from .commentary import Commentator
 
 
 def game_state(game, event):
     board, moves, last = game.board(), [], None
-    wclk = bclk = None
+    wclk = bclk = None; clks = []
     for node in game.mainline():
         moves.append(board.san(node.move)); last = node.move
-        c = node.clock()
+        c = node.clock(); clks.append(c)
         if board.turn == chess.WHITE: wclk = c
         else: bclk = c
         board.push(node.move)
     h = game.headers
     return {"event": event, "white": h.get("White", "White"), "black": h.get("Black", "Black"),
             "welo": h.get("WhiteElo", ""), "belo": h.get("BlackElo", ""), "board": board, "last": last,
-            "wclk": wclk, "bclk": bclk, "moves_san": moves, "result": h.get("Result", "*")}
+            "wclk": wclk, "bclk": bclk, "moves_san": moves, "clks": clks, "result": h.get("Result", "*")}
 
 
 class Shared:
@@ -41,7 +42,7 @@ def poller(sh, an, round_id, event, pgn_file):
                 st = game_state(g, event)
                 key = (st["white"], st["black"], len(st["moves_san"]), st["result"], st["wclk"], st["bclk"])
                 if key != last_key:
-                    if last_key is None or key[:3] != last_key[:3]: an.request(st["board"])
+                    if last_key is None or key[:3] != last_key[:3]: an.request(st["board"], len(st["moves_san"]))
                     last_key = key
                     with sh.lock: sh.state = st; sh.version += 1
                 sh.live = live
@@ -53,10 +54,17 @@ def poller(sh, an, round_id, event, pgn_file):
         time.sleep(C.POLL_SECONDS)
 
 
+MUSIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "music.m4a")
+
+
 def start_ffmpeg(sink, dry_run, seconds):
     cmd = ["ffmpeg", "-loglevel", "warning", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{C.W}x{C.H}",
-           "-r", str(C.FPS), "-i", "-", "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
-           "-c:v", "libx264", "-preset", "veryfast", "-b:v", C.VIDEO_BITRATE, "-maxrate", C.VIDEO_BITRATE,
+           "-r", str(C.FPS), "-i", "-"]
+    if os.path.exists(MUSIC):   # quiet looping background music (replace assets/music.m4a with your own anytime)
+        cmd += ["-stream_loop", "-1", "-i", MUSIC, "-af", f"volume={C.MUSIC_VOLUME}"]
+    else:
+        cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-b:v", C.VIDEO_BITRATE, "-maxrate", C.VIDEO_BITRATE,
            "-bufsize", "5000k", "-pix_fmt", "yuv420p", "-g", str(C.FPS * 2), "-c:a", "aac", "-b:a", "128k", "-shortest"]
     cmd += ["out.mp4"] if dry_run else ["-f", "flv", sink]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
@@ -100,15 +108,16 @@ def run(args):
             print("Set YT_* API secrets or YT_STREAM_KEY"); return 2
 
     ff = start_ffmpeg(sink, args.dry_run, args.seconds)
-    t0, tick, nxt, done_at, ver, frame = time.time(), 1.0 / C.FPS, time.time(), None, -1, None
+    t0, tick, nxt, done_at, ver, frame, cver, com = time.time(), 1.0 / C.FPS, time.time(), None, -1, None, -1, Commentator()
     try:
         while True:
             now = time.time()
             if now - t0 > min(C.MAX_SECONDS, args.seconds or 1e9): break
-            if sh.version != ver or an.result != getattr(frame, "_ev", None) or frame is None:
+            if sh.version != ver or an.result is not getattr(frame, "_ev", None) or com.version != cver or frame is None:
                 with sh.lock: st, ver = sh.state, sh.version
                 ev = dict(an.result)
-                frame = render.draw_frame(st, ev); frame._ev = an.result
+                com.update_state(st); com.on_eval(ev); cver = com.version
+                frame = render.draw_frame(st, ev, com.lines); frame._ev = an.result
                 raw = frame.tobytes()
             ff.stdin.write(raw)
             if not sh.live and done_at is None: done_at = now

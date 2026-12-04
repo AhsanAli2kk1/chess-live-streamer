@@ -1,20 +1,24 @@
 """Optional Stockfish evaluation in a background thread (silently disabled if not installed)."""
-import shutil, threading
+import os, shutil, threading
 import chess, chess.engine
+
+
+def find_stockfish():
+    return shutil.which("stockfish") or ("/usr/games/stockfish" if os.path.exists("/usr/games/stockfish") else None)
 
 
 class Analyzer:
     def __init__(self):
-        self.path = shutil.which("stockfish")
-        self.result = {"cp": None, "mate": None, "pv": ""}
-        self._fen, self._lock, self._ev = None, threading.Lock(), threading.Event()
+        self.path = find_stockfish()
+        self.result = {"cp": None, "mate": None, "pv": "", "ply": None}
+        self._req, self._lock, self._ev = None, threading.Lock(), threading.Event()
         self._stop = False
         if self.path:
             threading.Thread(target=self._run, daemon=True).start()
 
-    def request(self, board):
+    def request(self, board, ply=None):
         with self._lock:
-            self._fen = board.fen()
+            self._req = (board.fen(), ply)
         self._ev.set()
 
     def stop(self):
@@ -29,9 +33,10 @@ class Analyzer:
         while not self._stop:
             self._ev.wait(); self._ev.clear()
             with self._lock:
-                fen = self._fen
-            if not fen:
+                req = self._req
+            if not req:
                 continue
+            fen, ply = req
             b = chess.Board(fen)
             try:
                 info = eng.analyse(b, chess.engine.Limit(time=1.5), info=chess.engine.INFO_ALL)
@@ -40,8 +45,8 @@ class Analyzer:
                 for m in pv:
                     sans.append(bb.san(m)); bb.push(m)
                 with self._lock:
-                    if self._fen == fen:  # still current
-                        self.result = {"cp": sc.score(), "mate": sc.mate(), "pv": " ".join(sans)}
+                    if self._req == req:  # still the current position
+                        self.result = {"cp": sc.score(), "mate": sc.mate(), "pv": " ".join(sans), "ply": ply}
             except Exception:
                 pass
         eng.quit()
