@@ -52,6 +52,7 @@ jobs:
       TOUR_NAME: ${{ matrix.round.tour_name }}
       ROUND_NAME: ${{ matrix.round.round_name }}
       LAYOUT: ${{ matrix.round.layout }}
+      BROADCAST_PRIVACY: ${{ vars.BROADCAST_PRIVACY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
