@@ -34,7 +34,7 @@ clocks, move list and Stockfish eval. Runs free on GitHub Actions (public repo).
 ## More events, thumbnails, music
 - Streams every *important* event (World Championship, Candidates, World Cup, Grand Swiss, Olympiad, Norway Chess,
   Tata Steel, Grand Chess Tour, ...) - see `DEFAULT_WATCH` in `streamer/config.py`; override with repo variable
-  `WATCH_KEYWORDS` (comma-separated, most important first). Up to 3 games stream at the same time (`MAX_STREAMS`).
+  `WATCH_KEYWORDS` (comma-separated, most important first). Only the single most important live event streams at a time (`MAX_STREAMS`, default 1; each event gets a horizontal and a vertical broadcast).
 - Thumbnails: player photos in `assets/players/<surname>.jpg`, names/flags in `assets/players.json`, optional event logo
   `assets/logo.png`. Unknown players get a clean text-only thumbnail.
 - Music: every track in `assets/music/` is shuffled into a loop. Add your own royalty-free mp3/m4a files there.

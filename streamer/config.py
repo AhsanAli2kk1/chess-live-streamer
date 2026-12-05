@@ -7,7 +7,7 @@ def env(name, default=""):
 DEFAULT_WATCH = ("world chess championship,world championship,candidates,world cup,grand swiss,olympiad,norway chess,"
                  "tata steel,grand chess tour,sinquefield,superbet,freestyle,london chess classic,women's world,"
                  "speed chess,champions chess tour,chennai grand masters")
-MAX_STREAMS = int(env("MAX_STREAMS", "3"))
+MAX_STREAMS = int(env("MAX_STREAMS", "1"))   # only the single most important live event
 
 # Which Lichess broadcasts to auto-stream (matched against the tournament name, case-insensitive).
 WATCH = [s.strip().lower() for s in env("WATCH_KEYWORDS", DEFAULT_WATCH).split(",") if s.strip()]
