@@ -47,3 +47,7 @@ clocks, move list and Stockfish eval. Runs free on GitHub Actions (public repo).
 Every game also gets a separate, natively vertical 1080x1920 broadcast (title ends with #Shorts, square pixels,
 board and text kept inside the Shorts UI safe zone). Turn it off with the repo variable `VERTICAL_STREAMS=false`.
 Local test: `python -m streamer.main --pgn samples/game7.pgn --layout vertical --dry-run --seconds 8`.
+
+## Fallback
+If no *important* event is live, the strongest live game (by player ratings; children's/junior events skipped) is streamed
+instead, so a manual run always streams something when any game is live. Disable with repo variable `FALLBACK_ANY=false`.

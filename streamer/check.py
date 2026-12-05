@@ -1,7 +1,7 @@
 """Detect live important rounds; writes rounds=<json list> and live=true/false to $GITHUB_OUTPUT."""
 import json, os, sys
 from . import lichess
-from .config import MAX_STREAMS, VERTICAL_STREAMS
+from .config import MAX_STREAMS, VERTICAL_STREAMS, FALLBACK_ANY
 
 
 def main():
@@ -14,6 +14,14 @@ def main():
             rounds = lichess.find_live_rounds()[:MAX_STREAMS]
         except Exception as e:
             print(f"::warning title=live-check error::{type(e).__name__}: {e}")
+        if not rounds and FALLBACK_ANY:
+            try:
+                best = lichess.best_live_round()
+                if best:
+                    rounds = [best]
+                    print(f"::notice title=fallback::No important event live; streaming the strongest available: {best['tour_name']} {best['round_name']}")
+            except Exception as e:
+                print(f"::warning title=fallback error::{type(e).__name__}: {e}")
         try:
             print(f"::notice title=lichess active broadcasts::{lichess.active_summary()}")
         except Exception as e:

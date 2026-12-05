@@ -91,3 +91,38 @@ def active_summary(limit=8):
         rd = item.get("round") or (item.get("rounds") or [{}])[-1]
         out.append((item.get("tour", {}).get("name"), rd.get("name"), rd.get("ongoing")))
     return out
+
+
+EXCLUDE = ("children", "kids", "junior", "youth", "school", "cadet", "boys", "girls", " u8", " u10", " u12", " u14", " u16", " u18", " u20")
+
+
+def live_rounds_any():
+    """Every live broadcast round except children's / junior events."""
+    data = _get(f"{BASE}/api/broadcast/top").json()
+    out, seen = [], set()
+    for item in data.get("active", []):
+        name = item.get("tour", {}).get("name", "")
+        if any(x in " " + name.lower() for x in EXCLUDE):
+            continue
+        rounds = list(item.get("rounds", [])) + ([item["round"]] if item.get("round") else [])
+        for rd in rounds:
+            if rd.get("id") and rd["id"] not in seen and _is_live(rd):
+                seen.add(rd["id"]); out.append({"round_id": rd["id"], "round_name": rd.get("name", ""), "tour_name": name})
+    return out
+
+
+def best_live_round():
+    """Fallback: the live round whose top game has the highest combined rating."""
+    best = None
+    for r in live_rounds_any()[:8]:
+        try:
+            live = [g for g in fetch_round_games(r["round_id"]) if g.headers.get("Result", "*") == "*"]
+        except Exception:
+            continue
+        if not live:
+            continue
+        score = max(_elo(g) for g in live)
+        print(f"fallback candidate: {r['tour_name']} {r['round_name']} score={score}")
+        if best is None or score > best[0]:
+            best = (score, r)
+    return best[1] if best else None

@@ -22,6 +22,7 @@ jobs:
       WATCH_KEYWORDS: ${{ vars.WATCH_KEYWORDS }}
       MAX_STREAMS: ${{ vars.MAX_STREAMS }}
       VERTICAL_STREAMS: ${{ vars.VERTICAL_STREAMS }}
+      FALLBACK_ANY: ${{ vars.FALLBACK_ANY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
