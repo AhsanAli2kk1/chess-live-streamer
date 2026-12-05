@@ -1,7 +1,7 @@
 """Detect live important rounds; writes rounds=<json list> and live=true/false to $GITHUB_OUTPUT."""
 import json, os, sys
 from . import lichess
-from .config import MAX_STREAMS
+from .config import MAX_STREAMS, VERTICAL_STREAMS
 
 
 def main():
@@ -18,7 +18,10 @@ def main():
             print(f"::notice title=lichess active broadcasts::{lichess.active_summary()}")
         except Exception as e:
             print(f"::warning title=active summary error::{e}")
-    slim = [{k: r[k] for k in ("round_id", "round_name", "tour_name")} for r in rounds]
+    slim = []
+    for r in rounds:
+        for layout in (["landscape", "vertical"] if VERTICAL_STREAMS else ["landscape"]):
+            slim.append({"round_id": r["round_id"], "round_name": r["round_name"], "tour_name": r["tour_name"], "layout": layout})
     print(f"::notice title=live-check::live rounds matching WATCH_KEYWORDS: {slim}")
     out = os.environ.get("GITHUB_OUTPUT")
     if out:

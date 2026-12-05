@@ -42,3 +42,8 @@ clocks, move list and Stockfish eval. Runs free on GitHub Actions (public repo).
 - Reliable timing: GitHub's own cron can be skipped for hours. Use https://cron-job.org (free) to call
   POST https://api.github.com/repos/<you>/chess-live-streamer/actions/workflows/live.yml/dispatches every 5 min,
   body {"ref":"main"}, header Authorization: Bearer <fine-grained token, Actions: read/write on this repo only>.
+
+## Vertical 9:16 live (Shorts-style)
+Every game also gets a separate, natively vertical 1080x1920 broadcast (title ends with #Shorts, square pixels,
+board and text kept inside the Shorts UI safe zone). Turn it off with the repo variable `VERTICAL_STREAMS=false`.
+Local test: `python -m streamer.main --pgn samples/game7.pgn --layout vertical --dry-run --seconds 8`.

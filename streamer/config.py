@@ -13,6 +13,7 @@ MAX_STREAMS = int(env("MAX_STREAMS", "3"))
 WATCH = [s.strip().lower() for s in env("WATCH_KEYWORDS", DEFAULT_WATCH).split(",") if s.strip()]
 
 W, H = 1280, 720
+VW, VH = 1080, 1920   # native vertical (9:16) stream size
 FPS = int(env("FPS", "5"))
 VIDEO_BITRATE = env("VIDEO_BITRATE", "2500k")
 POLL_SECONDS = float(env("POLL_SECONDS", "4"))
@@ -26,3 +27,5 @@ YT_CLIENT_SECRET = env("YT_CLIENT_SECRET")
 YT_LIVE_REFRESH_TOKEN = env("YT_LIVE_REFRESH_TOKEN")
 YT_STREAM_KEY = env("YT_STREAM_KEY")
 MUSIC_VOLUME = env("MUSIC_VOLUME", "0.35")
+VERTICAL_STREAMS = env("VERTICAL_STREAMS", "true").lower() in ("1", "true", "yes")
+VERTICAL_BITRATE = env("VERTICAL_BITRATE", "4500k")

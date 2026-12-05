@@ -6,7 +6,7 @@
 """
 import argparse, glob, os, random, subprocess, sys, tempfile, threading, time
 import chess, chess.pgn
-from . import config as C, lichess, render, youtube
+from . import config as C, lichess, render, render_v, youtube
 from .analysis import Analyzer
 from .commentary import Commentator
 
@@ -72,8 +72,9 @@ def build_audio():
     return out
 
 
-def start_ffmpeg(sink, dry_run, seconds):
-    cmd = ["ffmpeg", "-loglevel", "warning", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{C.W}x{C.H}",
+def start_ffmpeg(sink, dry_run, seconds, size=None, bitrate=None):
+    size, bitrate = size or (C.W, C.H), bitrate or C.VIDEO_BITRATE
+    cmd = ["ffmpeg", "-loglevel", "warning", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}",
            "-r", str(C.FPS), "-i", "-"]
     audio = None
     try: audio = build_audio()
@@ -82,8 +83,8 @@ def start_ffmpeg(sink, dry_run, seconds):
         cmd += ["-stream_loop", "-1", "-i", audio, "-af", f"volume={C.MUSIC_VOLUME}"]
     else:
         cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
-    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-b:v", C.VIDEO_BITRATE, "-maxrate", C.VIDEO_BITRATE,
-           "-bufsize", "5000k", "-pix_fmt", "yuv420p", "-g", str(C.FPS * 2), "-c:a", "aac", "-b:a", "128k", "-shortest"]
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-b:v", bitrate, "-maxrate", bitrate,
+           "-bufsize", "9000k", "-vf", "setsar=1", "-pix_fmt", "yuv420p", "-g", str(C.FPS * 2), "-c:a", "aac", "-b:a", "128k", "-shortest"]
     cmd += ["out.mp4"] if dry_run else ["-f", "flv", sink]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
@@ -98,6 +99,7 @@ def run(args):
         round_id = rounds[0]["round_id"]; tour_name, round_name = rounds[0]["tour_name"], rounds[0]["round_name"]
     elif args.pgn: tour_name, round_name = "Sample Game", ""
     event = f"{tour_name} – {round_name}" if round_name else tour_name
+    vertical = args.layout == "vertical"
     print("Streaming round", round_id or args.pgn)
 
     sh, an = Shared(), Analyzer()
@@ -113,15 +115,16 @@ def run(args):
         try:
             from .commentary import short as _sh
             a, b = _sh(st["white"]).lower(), _sh(st["black"]).lower()
-            if any(a in t and b in t for t in youtube.active_titles()):
+            if any(a in t and b in t and (("#shorts" in t) == vertical) for t in youtube.active_titles()):
                 print("This game is already being streamed on the channel; exiting."); sh.finished = True; an.stop(); return 0
         except Exception as e:
             print(f"::warning title=duplicate check failed::{e}")
     if not args.dry_run:
         from .commentary import short
-        title = f"🔴 LIVE: {short(st['white'])} vs {short(st['black'])} | {event} | Live Analysis"
+        base = f"🔴 LIVE: {short(st['white'])} vs {short(st['black'])} | {event}"
+        title = (base[:88] + " #Shorts") if vertical else base[:86] + " | Live Analysis"
         desc = ("Live board, engine evaluation and analysis of this game. Unofficial stream: no official video or audio is used. "
-                "Moves and clocks via the Lichess broadcast feed.\nLichess round: " + str(round_id))
+                "Moves and clocks via the Lichess broadcast feed.\nLichess round: " + str(round_id) + ("\n#Shorts #chess" if vertical else ""))
         if youtube.api_enabled():
             b = youtube.create_broadcast(title, desc); bid, sink = b["broadcast_id"], b["rtmp_url"]
             print("YouTube broadcast:", f"https://youtube.com/watch?v={bid}")
@@ -136,7 +139,7 @@ def run(args):
         else:
             print("Set YT_* API secrets or YT_STREAM_KEY"); return 2
 
-    ff = start_ffmpeg(sink, args.dry_run, args.seconds)
+    ff = start_ffmpeg(sink, args.dry_run, args.seconds, (C.VW, C.VH) if vertical else None, C.VERTICAL_BITRATE if vertical else None)
     t0, tick, nxt, done_at, ver, frame, cver, com = time.time(), 1.0 / C.FPS, time.time(), None, -1, None, -1, Commentator()
     try:
         while True:
@@ -146,7 +149,8 @@ def run(args):
                 with sh.lock: st, ver = sh.state, sh.version
                 ev = dict(an.result)
                 com.update_state(st); com.on_eval(ev); cver = com.version
-                frame = render.draw_frame(st, ev, com.lines); frame._ev = an.result
+                frame = render_v.draw_frame_v(st, ev, com.lines, event) if vertical else render.draw_frame(st, ev, com.lines)
+                frame._ev = an.result
                 raw = frame.tobytes()
             ff.stdin.write(raw)
             if not sh.live and done_at is None: done_at = now
@@ -166,7 +170,7 @@ def run(args):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--round-id"); ap.add_argument("--pgn"); ap.add_argument("--auto", action="store_true")
+    ap.add_argument("--round-id"); ap.add_argument("--pgn"); ap.add_argument("--auto", action="store_true"); ap.add_argument("--layout", default=os.environ.get("LAYOUT", "landscape"), choices=["landscape", "vertical"])
     ap.add_argument("--tour", default=os.environ.get("TOUR_NAME", "")); ap.add_argument("--round-name", default=os.environ.get("ROUND_NAME", "")); ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--seconds", type=int, default=0)
     sys.exit(run(ap.parse_args()))

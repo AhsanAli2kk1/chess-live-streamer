@@ -21,6 +21,7 @@ jobs:
     env:
       WATCH_KEYWORDS: ${{ vars.WATCH_KEYWORDS }}
       MAX_STREAMS: ${{ vars.MAX_STREAMS }}
+      VERTICAL_STREAMS: ${{ vars.VERTICAL_STREAMS }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -44,12 +45,13 @@ jobs:
       matrix:
         round: ${{ fromJSON(needs.detect.outputs.rounds) }}
     concurrency:
-      group: stream-${{ matrix.round.round_id }}
+      group: stream-${{ matrix.round.round_id }}-${{ matrix.round.layout }}
       cancel-in-progress: false      # never kill a running stream; duplicate runs for the same round just wait
     env:
       WATCH_KEYWORDS: ${{ vars.WATCH_KEYWORDS }}
       TOUR_NAME: ${{ matrix.round.tour_name }}
       ROUND_NAME: ${{ matrix.round.round_name }}
+      LAYOUT: ${{ matrix.round.layout }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
