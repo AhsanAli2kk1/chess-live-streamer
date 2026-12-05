@@ -131,6 +131,7 @@ def run(args):
         desc = ("Live board, engine evaluation and analysis of this game. Unofficial stream: no official video or audio is used. "
                 "Moves and clocks via the Lichess broadcast feed.\nLichess round: " + str(round_id) + ("\n#Shorts #chess" if vertical else ""))
         if youtube.api_enabled():
+            if vertical: time.sleep(10)   # stagger so the two broadcasts are not created at the same instant
             b = youtube.create_broadcast(title, desc); bid, sink = b["broadcast_id"], b["rtmp_url"]
             print("YouTube broadcast:", f"https://youtube.com/watch?v={bid}")
             try:
@@ -181,4 +182,12 @@ if __name__ == "__main__":
     ap.add_argument("--round-id"); ap.add_argument("--pgn"); ap.add_argument("--auto", action="store_true"); ap.add_argument("--layout", default=os.environ.get("LAYOUT", "landscape"), choices=["landscape", "vertical"])
     ap.add_argument("--tour", default=os.environ.get("TOUR_NAME", "")); ap.add_argument("--round-name", default=os.environ.get("ROUND_NAME", "")); ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--seconds", type=int, default=0)
-    sys.exit(run(ap.parse_args()))
+    try:
+        sys.exit(run(ap.parse_args()))
+    except SystemExit:
+        raise
+    except Exception as e:   # make the reason visible in the run summary
+        import traceback
+        tb = " / ".join(traceback.format_exc().splitlines()[-5:])
+        print(f"::error title=stream crashed::{type(e).__name__}: {str(e)[:300]} | {tb[:500]}")
+        raise

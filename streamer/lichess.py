@@ -93,7 +93,7 @@ def active_summary(limit=8):
     return out
 
 
-EXCLUDE = ("children", "kids", "junior", "youth", "school", "cadet", "boys", "girls", " u8", " u10", " u12", " u14", " u16", " u18", " u20")
+EXCLUDE = ("tcec", "computer", "engine", "cccc", "stockfish", "leela", "lc0", "children", "kids", "junior", "youth", "school", "cadet", "boys", "girls", " u8", " u10", " u12", " u14", " u16", " u18", " u20")
 
 
 def live_rounds_any():
@@ -111,6 +111,9 @@ def live_rounds_any():
     return out
 
 
+ENGINES = ("stockfish", "leela", "lc0", "komodo", "torch", "berserk", "obsidian", "viridithas", "caissa", "koivisto", "ethereal", "reckless", "monty", "alexandria")
+
+
 def best_live_round():
     """Fallback: the live round whose top game has the highest combined rating."""
     best = None
@@ -120,6 +123,8 @@ def best_live_round():
         except Exception:
             continue
         if not live:
+            continue
+        if any(e in (g.headers.get("White", "") + g.headers.get("Black", "")).lower() for g in live for e in ENGINES):
             continue
         score = max(_elo(g) for g in live)
         print(f"fallback candidate: {r['tour_name']} {r['round_name']} score={score}")

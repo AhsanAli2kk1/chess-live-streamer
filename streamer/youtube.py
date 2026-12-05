@@ -6,6 +6,19 @@ from . import config as C
 API = "https://www.googleapis.com/youtube/v3"
 
 
+def _post(url, **kw):
+    """POST with a few retries on rate-limit / server errors."""
+    import time
+    for i in range(4):
+        r = requests.post(url, **kw)
+        if r.status_code not in (429, 500, 502, 503, 504):
+            break
+        time.sleep(3 * (i + 1))
+    if r.status_code >= 400:
+        raise RuntimeError(f"YouTube API {r.status_code}: {r.text[:300]}")
+    return r
+
+
 def _token():
     r = requests.post("https://oauth2.googleapis.com/token", data={
         "client_id": C.YT_CLIENT_ID, "client_secret": C.YT_CLIENT_SECRET,
@@ -22,20 +35,20 @@ def create_broadcast(title, description):
     """Returns dict(broadcast_id, rtmp_url, token)."""
     h = {"Authorization": f"Bearer {_token()}"}
     start = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    b = requests.post(f"{API}/liveBroadcasts", params={"part": "snippet,contentDetails,status"}, headers=h, timeout=30, json={
+    b = _post(f"{API}/liveBroadcasts", params={"part": "snippet,contentDetails,status"}, headers=h, timeout=30, json={
         "snippet": {"title": title[:100], "description": description, "scheduledStartTime": start},
         "status": {"privacyStatus": C.BROADCAST_PRIVACY, "selfDeclaredMadeForKids": False},
         "contentDetails": {"enableAutoStart": True, "enableAutoStop": True, "enableDvr": True,
                            "latencyPreference": "low", "monitorStream": {"enableMonitorStream": False}},
     })
     b.raise_for_status(); bid = b.json()["id"]
-    s = requests.post(f"{API}/liveStreams", params={"part": "snippet,cdn,contentDetails"}, headers=h, timeout=30, json={
+    s = _post(f"{API}/liveStreams", params={"part": "snippet,cdn,contentDetails"}, headers=h, timeout=30, json={
         "snippet": {"title": title[:100]},
         "cdn": {"frameRate": "variable", "ingestionType": "rtmp", "resolution": "variable"},
         "contentDetails": {"isReusable": False}})
     s.raise_for_status(); sj = s.json()
     ing = sj["cdn"]["ingestionInfo"]
-    bind = requests.post(f"{API}/liveBroadcasts/bind", params={"id": bid, "part": "id,contentDetails", "streamId": sj["id"]}, headers=h, timeout=30)
+    bind = _post(f"{API}/liveBroadcasts/bind", params={"id": bid, "part": "id,contentDetails", "streamId": sj["id"]}, headers=h, timeout=30)
     bind.raise_for_status()
     return {"broadcast_id": bid, "rtmp_url": f"{ing['ingestionAddress']}/{ing['streamName']}"}
 
