@@ -13,6 +13,7 @@ from .config import CHANNEL_TAG
 W, H, BS = 1080, 1920, 1000
 TARGET_S = 58.0  # whole video, stays inside the 60s Shorts sweet spot
 ORANGE, RED = (255, 150, 90), (255, 90, 90)
+TITLE = None   # set by main() for any event, e.g. "TATA STEEL 2027 · ROUND 7"
 
 
 def short_name(n):
@@ -67,7 +68,12 @@ def frame(g, board, last, ply, san, clocks, ev, note, intro=False, outro=None):
     h = g.headers; rnd = game_no(h)
     wn, bn = short_name(h["White"]), short_name(h["Black"])
     im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im)
-    d.text((W // 2, 80), f"WORLD CHAMPIONSHIP · GAME {rnd}", font=font(44, True), fill=ACCENT, anchor="mm")
+    title = TITLE or f"WORLD CHAMPIONSHIP · GAME {rnd}"
+    tf = font(44, True)
+    for sz in range(44, 22, -2):
+        tf = font(sz, True)
+        if d.textlength(title, font=tf) <= 980: break
+    d.text((W // 2, 80), title, font=tf, fill=ACCENT, anchor="mm")
     d.text((W // 2, 150), f"{wn} vs {bn}", font=font(60, True), fill=FG, anchor="mm")
     if intro:
         d.text((W // 2, 740), wn.upper(), font=font(120, True), fill=FG, anchor="mm")
@@ -98,7 +104,9 @@ def frame(g, board, last, ply, san, clocks, ev, note, intro=False, outro=None):
     return im
 
 
-def main(pgn_path, out):
+def main(pgn_path, out, tour=None, rnd_label=None):
+    global TITLE
+    TITLE = (f"{tour} · {rnd_label}" if rnd_label else tour).upper() if tour else None
     g = chess.pgn.read_game(open(pgn_path))
     nodes = list(g.mainline()); board = g.board()
     boards, sans, lasts = [board.copy()], [""], [None]

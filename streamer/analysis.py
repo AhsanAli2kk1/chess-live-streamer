@@ -10,7 +10,7 @@ def find_stockfish():
 class Analyzer:
     def __init__(self):
         self.path = find_stockfish()
-        self.result = {"cp": None, "mate": None, "pv": "", "ply": None}
+        self.result = {"cp": None, "mate": None, "pv": "", "ply": None, "best": None}
         self._req, self._lock, self._ev = None, threading.Lock(), threading.Event()
         self._stop = False
         if self.path:
@@ -46,7 +46,7 @@ class Analyzer:
                     sans.append(bb.san(m)); bb.push(m)
                 with self._lock:
                     if self._req == req:  # still the current position
-                        self.result = {"cp": sc.score(), "mate": sc.mate(), "pv": " ".join(sans), "ply": ply}
+                        self.result = {"cp": sc.score(), "mate": sc.mate(), "pv": " ".join(sans), "ply": ply, "best": pv[0].uci() if pv else None}
             except Exception:
                 pass
         eng.quit()

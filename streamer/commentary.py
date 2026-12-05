@@ -22,6 +22,7 @@ class Commentator:
         self.board, self.n, self.lines, self.version = chess.Board(), 0, [], 0
         self.prev, self.low, self.labels = {}, set(), {}
         self.last_eval, self.queens_off, self.done = None, False, False
+        self.hist = {}
 
     def _add(self, text):
         self.lines = (self.lines + [text])[-4:]; self.version += 1
@@ -69,6 +70,7 @@ class Commentator:
         ply = ev.get("ply")
         if ply is None or (ev.get("cp") is None and ev.get("mate") is None):
             return
+        self.hist[ply] = val(ev)
         if self.last_eval and ply > self.last_eval[0]:
             pply, pev = self.last_eval
             if ply - pply <= 2 and abs(val(ev) - val(pev)) >= 120 and ply in self.labels:

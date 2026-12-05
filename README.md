@@ -51,3 +51,9 @@ Local test: `python -m streamer.main --pgn samples/game7.pgn --layout vertical -
 ## Fallback
 If no *important* event is live, the strongest live game (by player ratings; children's/junior events skipped) is streamed
 instead, so a manual run always streams something when any game is live. Disable with repo variable `FALLBACK_ANY=false`.
+
+## On-screen extras and auto recap Shorts
+- Live frames show a green best-move arrow, an eval graph, the opening name, think-time / time-trouble captions.
+- When a streamed game finishes, the landscape job makes a ~1 minute recap Short (`streamer/recap.py`) and uploads it to the
+  channel (max 3 per job). If YouTube shows it as private, that is YouTube's rule for API projects that have not passed
+  the YouTube API compliance audit - make it public in Studio or request the audit.

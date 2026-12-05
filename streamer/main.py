@@ -23,13 +23,14 @@ def game_state(game, event):
     h = game.headers
     return {"event": event, "white": h.get("White", "White"), "black": h.get("Black", "Black"),
             "welo": h.get("WhiteElo", ""), "belo": h.get("BlackElo", ""), "board": board, "last": last,
-            "wclk": wclk, "bclk": bclk, "moves_san": moves, "clks": clks, "result": h.get("Result", "*")}
+            "wclk": wclk, "bclk": bclk, "moves_san": moves, "clks": clks, "opening": game.headers.get("Opening", ""), "result": h.get("Result", "*")}
 
 
 class Shared:
     def __init__(self):
         self.lock = threading.Lock(); self.state = None; self.version = 0
         self.finished = False; self.live = True; self.error_since = None
+        self.featured, self.recaps = set(), {}
 
 
 def poller(sh, an, round_id, event, pgn_file):
@@ -38,6 +39,10 @@ def poller(sh, an, round_id, event, pgn_file):
         try:
             games = lichess.parse_games(open(pgn_file).read()) if pgn_file else lichess.fetch_round_games(round_id)
             g, live = lichess.pick_game(games)
+            for gg in games:   # remember games we featured, so a recap Short can be made when they finish
+                k = (gg.headers.get("White"), gg.headers.get("Black"))
+                if g is not None and gg is g: sh.featured.add(k)
+                if k in sh.featured and gg.headers.get("Result", "*") != "*": sh.recaps[k] = gg
             if g:
                 st = game_state(g, event)
                 key = (st["white"], st["black"], len(st["moves_san"]), st["result"], st["wclk"], st["bclk"])
@@ -149,7 +154,7 @@ def run(args):
                 with sh.lock: st, ver = sh.state, sh.version
                 ev = dict(an.result)
                 com.update_state(st); com.on_eval(ev); cver = com.version
-                frame = render_v.draw_frame_v(st, ev, com.lines, event) if vertical else render.draw_frame(st, ev, com.lines)
+                frame = render_v.draw_frame_v(st, ev, com.lines, event, com.hist) if vertical else render.draw_frame(st, ev, com.lines, com.hist)
                 frame._ev = an.result
                 raw = frame.tobytes()
             ff.stdin.write(raw)
@@ -165,6 +170,9 @@ def run(args):
         except Exception: pass
         ff.wait(timeout=60)
         if bid: youtube.complete_broadcast(bid)
+    if not vertical and not args.dry_run and youtube.api_enabled() and sh.recaps:
+        from .recap import post_recaps
+        post_recaps(list(sh.recaps.values()), tour_name, round_name)
     return 0
 
 

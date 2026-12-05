@@ -62,3 +62,17 @@ def active_titles():
     r = requests.get(f"{API}/liveBroadcasts", params={"part": "snippet", "broadcastStatus": "active", "maxResults": 25}, headers=h, timeout=30)
     r.raise_for_status()
     return [i["snippet"]["title"].lower() for i in r.json().get("items", [])]
+
+
+def upload_video(path, title, description, privacy="public"):
+    """Resumable upload of a (Short) video to the channel; returns the video id."""
+    h = {"Authorization": f"Bearer {_token()}", "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "video/mp4"}
+    meta = {"snippet": {"title": title[:100], "description": description, "categoryId": "17", "tags": ["chess", "shorts"]},
+            "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False}}
+    r = requests.post("https://www.googleapis.com/upload/youtube/v3/videos", params={"uploadType": "resumable", "part": "snippet,status"},
+                      headers=h, json=meta, timeout=60)
+    r.raise_for_status()
+    with open(path, "rb") as f:
+        r2 = requests.put(r.headers["Location"], headers={"Content-Type": "video/mp4"}, data=f.read(), timeout=300)
+    r2.raise_for_status()
+    return r2.json()["id"]
