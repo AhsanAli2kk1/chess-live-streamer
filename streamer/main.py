@@ -184,7 +184,7 @@ def run(args):
         except Exception: pass
         ff.wait(timeout=60)
         if bid: youtube.complete_broadcast(bid)
-    if not vertical and not args.dry_run and youtube.api_enabled() and sh.recaps:
+    if C.AUTO_RECAP and not vertical and not args.dry_run and youtube.api_enabled() and sh.recaps:
         from .recap import post_recaps
         post_recaps(list(sh.recaps.values()), tour_name, round_name)
     return 0

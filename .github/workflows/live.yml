@@ -54,6 +54,7 @@ jobs:
       ROUND_NAME: ${{ matrix.round.round_name }}
       LAYOUT: ${{ matrix.round.layout }}
       BROADCAST_PRIVACY: ${{ vars.BROADCAST_PRIVACY }}
+      AUTO_RECAP: ${{ vars.AUTO_RECAP }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

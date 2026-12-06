@@ -29,3 +29,4 @@ VERTICAL_STREAMS = env("VERTICAL_STREAMS", "true").lower() in ("1", "true", "yes
 VERTICAL_BITRATE = env("VERTICAL_BITRATE", "4500k")
 BROADCAST_PRIVACY = env("BROADCAST_PRIVACY", "public")   # public | unlisted | private (use unlisted for tests)
 FALLBACK_ANY = env("FALLBACK_ANY", "true").lower() in ("1", "true", "yes")   # nothing important live -> stream the strongest live game
+AUTO_RECAP = env("AUTO_RECAP", "false").lower() in ("1", "true", "yes")   # OFF: no recap Shorts are uploaded after live streams
