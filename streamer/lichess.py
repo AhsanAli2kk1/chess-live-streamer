@@ -83,13 +83,16 @@ def pick_game(games):
     return (games[-1] if games else None), False
 
 
-def active_summary(limit=8):
-    """Debug helper: [(tour name, round name, ongoing?)] for what Lichess lists as active."""
+def active_summary(limit=10):
+    """Debug helper: (tour, round, ongoing?, start time UTC) for what Lichess lists as active."""
+    import datetime as dt
     data = _get(f"{BASE}/api/broadcast/top").json()
     out = []
     for item in data.get("active", [])[:limit]:
         rd = item.get("round") or (item.get("rounds") or [{}])[-1]
-        out.append((item.get("tour", {}).get("name"), rd.get("name"), rd.get("ongoing")))
+        st = rd.get("startsAt")
+        when = dt.datetime.fromtimestamp(st / 1000, dt.timezone.utc).strftime("%b %d %H:%M UTC") if st else None
+        out.append((item.get("tour", {}).get("name"), rd.get("name"), rd.get("ongoing"), when))
     return out
 
 
