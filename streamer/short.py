@@ -67,14 +67,14 @@ def val(ev):
     return (10000 if ev["mate"] > 0 else -10000) if ev["mate"] is not None else max(-1500, min(1500, ev["cp"]))
 
 
-def think_seconds(i, nodes, prev_clk):
+def think_seconds(i, nodes, prev_clk, fast=False):
     """Think time for ply i (1-based): [%emt] if present, else estimated from the clock."""
     t = emt_seconds(nodes[i - 1])
     if t is not None: return t
     cur, prev = nodes[i - 1].clock(), prev_clk.get(i % 2)
     move_no = (i + 1) // 2
-    if cur is None or prev is None or move_no == 40: return None
-    inc = 30 if move_no > 40 else 0
+    if cur is None or prev is None or (move_no == 40 and not fast): return None
+    inc = 0 if fast else (30 if move_no > 40 else 0)
     return prev + inc - cur if prev + inc - cur > 0 else None
 
 
@@ -132,14 +132,17 @@ def main(pgn_path, out, tour=None, rnd_label=None):
     big = max(drops) if drops and max(drops)[0] >= 150 else None
 
     # pass 1: notes + clocks per ply
-    notes, clocks_at, clocks, prev, low = {}, {}, [7200, 7200], {}, set()
+    firstc = next((n.clock() for n in nodes if n.clock() is not None), None)
+    fast = firstc is not None and firstc <= 1800
+    LONG, LOW, LOWTXT = (max(20, int(firstc * 0.08)), 30, "30 seconds") if fast else (600, 300, "5 minutes")
+    notes, clocks_at, clocks, prev, low = {}, {}, [firstc or 7200] * 2, {}, set()
     for i in range(1, len(boards)):
         c = nodes[i - 1].clock(); side = i % 2
-        t = think_seconds(i, nodes, prev)
+        t = think_seconds(i, nodes, prev, fast)
         if c is not None: clocks[0 if side else 1] = c; prev[side] = c
         name = short_name(g.headers["White" if side else "Black"])
-        if t and t >= 600: notes[i] = (f"{name} thinks {int(t) // 60} min", ORANGE)
-        elif c is not None and c < 300 and side not in low: low.add(side); notes[i] = (f"{name} under 5 minutes", RED)
+        if t and t >= LONG: notes[i] = (f"{name} thinks {int(t) // 60} min" if t >= 120 else f"{name} thinks {int(t)} sec", ORANGE)
+        elif c is not None and c < LOW and side not in low: low.add(side); notes[i] = (f"{name} under {LOWTXT}", RED)
         if big and big[1] == i:
             notes[i] = (f"Biggest swing: {fmt_eval(evs[i-1])} → {fmt_eval(evs[i])}", RED)
         clocks_at[i] = list(clocks)

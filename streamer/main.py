@@ -30,7 +30,7 @@ class Shared:
     def __init__(self):
         self.lock = threading.Lock(); self.state = None; self.version = 0
         self.finished = False; self.live = True; self.error_since = None
-        self.featured, self.recaps = set(), {}
+        self.featured, self.recaps = set(), {}; self.state_time = time.time()
 
 
 def poller(sh, an, round_id, event, pgn_file):
@@ -49,7 +49,7 @@ def poller(sh, an, round_id, event, pgn_file):
                 if key != last_key:
                     if last_key is None or key[:3] != last_key[:3]: an.request(st["board"], len(st["moves_san"]))
                     last_key = key
-                    with sh.lock: sh.state = st; sh.version += 1
+                    with sh.lock: sh.state = st; sh.version += 1; sh.state_time = time.time()
                 sh.live = live
             sh.error_since = None
         except Exception as e:
@@ -75,6 +75,15 @@ def build_audio():
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
                     "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", out], check=True)
     return out
+
+
+def with_ticking(st, elapsed):
+    """Show the running clock counting down between moves (display only)."""
+    s = dict(st)
+    key = "wclk" if st["board"].turn == chess.WHITE else "bclk"
+    if s.get(key) is not None:
+        s[key] = max(0, s[key] - elapsed)
+    return s
 
 
 def start_ffmpeg(sink, dry_run, seconds, size=None, bitrate=None):
@@ -147,15 +156,19 @@ def run(args):
 
     ff = start_ffmpeg(sink, args.dry_run, args.seconds, (C.VW, C.VH) if vertical else None, C.VERTICAL_BITRATE if vertical else None)
     t0, tick, nxt, done_at, ver, frame, cver, com = time.time(), 1.0 / C.FPS, time.time(), None, -1, None, -1, Commentator()
+    last_sec = -1
     try:
         while True:
             now = time.time()
             if now - t0 > min(C.MAX_SECONDS, args.seconds or 1e9): break
-            if sh.version != ver or an.result is not getattr(frame, "_ev", None) or com.version != cver or frame is None:
-                with sh.lock: st, ver = sh.state, sh.version
+            tick_due = sh.live and int(now) != last_sec
+            if sh.version != ver or an.result is not getattr(frame, "_ev", None) or com.version != cver or frame is None or tick_due:
+                last_sec = int(now)
+                with sh.lock: st, ver, t_state = sh.state, sh.version, sh.state_time
                 ev = dict(an.result)
                 com.update_state(st); com.on_eval(ev); cver = com.version
-                frame = render_v.draw_frame_v(st, ev, com.lines, event, com.hist) if vertical else render.draw_frame(st, ev, com.lines, com.hist)
+                dst = with_ticking(st, now - t_state) if (sh.live and st["result"] == "*") else st
+                frame = render_v.draw_frame_v(dst, ev, com.lines, event, com.hist) if vertical else render.draw_frame(dst, ev, com.lines, com.hist)
                 frame._ev = an.result
                 raw = frame.tobytes()
             ff.stdin.write(raw)

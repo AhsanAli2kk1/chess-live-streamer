@@ -32,9 +32,7 @@ clocks, move list and Stockfish eval. Runs free on GitHub Actions (public repo).
 - Each broadcast also gets an auto-generated thumbnail (`streamer/thumbnail.py`).
 
 ## More events, thumbnails, music
-- Streams every *important* event (World Championship, Candidates, World Cup, Grand Swiss, Olympiad, Norway Chess,
-  Tata Steel, Grand Chess Tour, ...) - see `DEFAULT_WATCH` in `streamer/config.py`; override with repo variable
-  `WATCH_KEYWORDS` (comma-separated, most important first). Only the single most important live event streams at a time (`MAX_STREAMS`, default 1; each event gets a horizontal and a vertical broadcast).
+- **What streams:** only the World Chess Championship (classical match) and *fast* games (rapid / blitz / bullet, detected from the event name, the event's time control and the PGN `TimeControl`). Slow classical events, children's/junior events and engine (TCEC) events are never streamed. The World Championship has priority; otherwise the strongest live fast game (by player ratings) is chosen. One event at a time, each with a horizontal and a vertical broadcast.
 - Thumbnails: player photos in `assets/players/<surname>.jpg`, names/flags in `assets/players.json`, optional event logo
   `assets/logo.png`. Unknown players get a clean text-only thumbnail.
 - Music: every track in `assets/music/` is shuffled into a loop. Add your own royalty-free mp3/m4a files there.
@@ -62,3 +60,7 @@ instead, so a manual run always streams something when any game is live. Disable
 Every recap Short gets a punchy ~1 minute track (fade in/out) from `assets/music_shorts/` (3 synthesized tracks; add your
 own royalty-free mp3/m4a there and they are used too). The track varies per game. Regenerate/extend the synthesized ones with
 `python scripts/make_music.py`.
+
+## Fast games (rapid / blitz / bullet)
+Clocks tick live between moves; captions switch to seconds ("thought for 26 sec", "under 30 seconds left"); polling is every 3 s.
+Set repo variable `FALLBACK_ANY=false` to stream only the World Chess Championship.

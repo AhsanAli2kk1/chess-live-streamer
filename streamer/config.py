@@ -4,9 +4,7 @@ def env(name, default=""):
     return os.environ.get(name) or default
 
 # Important events, most important first (also the order streams are prioritised in).
-DEFAULT_WATCH = ("world chess championship,world championship,candidates,world cup,grand swiss,olympiad,norway chess,"
-                 "tata steel,grand chess tour,sinquefield,superbet,freestyle,london chess classic,women's world,"
-                 "speed chess,champions chess tour,chennai grand masters")
+DEFAULT_WATCH = "world chess championship"   # the classical match; everything else must be a FAST game (see lichess.pick_streams)
 MAX_STREAMS = int(env("MAX_STREAMS", "1"))   # only the single most important live event
 
 # Which Lichess broadcasts to auto-stream (matched against the tournament name, case-insensitive).
@@ -16,7 +14,7 @@ W, H = 1280, 720
 VW, VH = 1080, 1920   # native vertical (9:16) stream size
 FPS = int(env("FPS", "5"))
 VIDEO_BITRATE = env("VIDEO_BITRATE", "2500k")
-POLL_SECONDS = float(env("POLL_SECONDS", "4"))
+POLL_SECONDS = float(env("POLL_SECONDS", "3"))
 MAX_SECONDS = int(env("MAX_SECONDS", str(5 * 3600 + 45 * 60)))  # stay under the 6h GitHub Actions limit
 POST_GAME_SECONDS = int(env("POST_GAME_SECONDS", "90"))
 CHANNEL_TAG = env("CHANNEL_TAG", "@CheckmateGenz")

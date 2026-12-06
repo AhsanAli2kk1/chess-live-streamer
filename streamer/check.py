@@ -11,17 +11,15 @@ def main():
         rounds = [{"round_id": manual, "round_name": "", "tour_name": "Live Chess"}]
     else:
         try:
-            rounds = lichess.find_live_rounds()[:MAX_STREAMS]
+            if os.environ.get("WATCH_KEYWORDS", "").strip():       # explicit override
+                rounds = lichess.find_live_rounds()[:MAX_STREAMS]
+            else:                                                   # World Chess Championship, else the best FAST game
+                rounds = lichess.pick_streams(allow_fast=FALLBACK_ANY)
+                if rounds:
+                    kind = "World Chess Championship" if lichess.is_wcc(rounds[0]["tour_name"]) else "fast game"
+                    print(f"::notice title=selected::{kind}: {rounds[0]['tour_name']} {rounds[0]['round_name']}")
         except Exception as e:
             print(f"::warning title=live-check error::{type(e).__name__}: {e}")
-        if not rounds and FALLBACK_ANY:
-            try:
-                best = lichess.best_live_round()
-                if best:
-                    rounds = [best]
-                    print(f"::notice title=fallback::No important event live; streaming the strongest available: {best['tour_name']} {best['round_name']}")
-            except Exception as e:
-                print(f"::warning title=fallback error::{type(e).__name__}: {e}")
         try:
             print(f"::notice title=lichess active broadcasts::{lichess.active_summary()}")
         except Exception as e:

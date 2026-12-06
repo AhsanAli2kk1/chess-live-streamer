@@ -32,6 +32,10 @@ class Commentator:
         if len(mv) < self.n:
             self.reset()
         names = (short(st["white"]), short(st["black"]))
+        first = next((c for c in clks if c is not None), None)
+        fast = first is not None and first <= 1800                  # <= 30 min on the clock = rapid / blitz / bullet
+        long_think = max(20, int(first * 0.08)) if fast else 600
+        lows = ((10, "10 seconds"), (30, "30 seconds"), (60, "1 minute")) if fast else ((60, "1 minute"), (300, "5 minutes"), (600, "10 minutes"))
         for i in range(self.n + 1, len(mv) + 1):
             san, side, num = mv[i - 1], 0 if i % 2 else 1, (i + 1) // 2
             name, label = names[side], f"{num}.{'' if side == 0 else '..'}{san}"
@@ -43,15 +47,15 @@ class Commentator:
             c = clks[i - 1] if i - 1 < len(clks) else None
             if c is not None:
                 p = self.prev.get(side)
-                if p is not None and num != 40:
-                    t = p + (30 if num > 40 else 0) - c
-                    if t >= 600:
-                        self._add(f"{name} thought for {int(t) // 60} min on {label}")
+                if p is not None and (num != 40 or fast):
+                    t = p + (0 if fast else (30 if num > 40 else 0)) - c
+                    if t >= long_think:
+                        self._add(f"{name} thought for {int(t) // 60} min on {label}" if t >= 120 else f"{name} thought for {int(t)} sec on {label}")
                 self.prev[side] = c
-                for lim, txt in ((60, "1 minute"), (300, "5 minutes"), (600, "10 minutes")):
+                for lim, txt in lows:
                     if c < lim:
                         if (side, lim) not in self.low:
-                            self.low |= {(side, l) for l in (60, 300, 600) if l >= lim}
+                            self.low |= {(side, l) for l, _ in lows if l >= lim}
                             self._add(f"{name} has under {txt} left")
                         break
             if san.endswith("#"):
