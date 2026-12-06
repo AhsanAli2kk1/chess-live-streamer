@@ -13,7 +13,21 @@ from .config import CHANNEL_TAG
 W, H, BS = 1080, 1920, 1000
 TARGET_S = 58.0  # whole video, stays inside the 60s Shorts sweet spot
 ORANGE, RED = (255, 150, 90), (255, 90, 90)
+MUSIC_GAIN = 0.9
 TITLE = None   # set by main() for any event, e.g. "TATA STEEL 2027 · ROUND 7"
+
+
+def pick_music(g):
+    """A punchy track for the Short: assets/music_shorts first, else the stream tracks; varies by game."""
+    import glob, random
+    base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
+    files = sorted(f for d in ("music_shorts", "music") for ext in ("m4a", "mp3", "wav", "ogg")
+                   for f in glob.glob(os.path.join(base, d, f"*.{ext}")))
+    shorts = [f for f in files if "music_shorts" in f]
+    pool = shorts or files
+    if not pool: return None
+    h = g.headers
+    return random.Random(f"{h.get('White')}{h.get('Black')}{h.get('Round')}").choice(pool)
 
 
 def short_name(n):
@@ -149,9 +163,16 @@ def main(pgn_path, out, tour=None, rnd_label=None):
     with open(f"{tmp}/list.txt", "w") as f:
         for p, d_ in lst: f.write(f"file '{p}'\nduration {d_}\n")
         f.write(f"file '{lst[-1][0]}'\n")
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", f"{tmp}/list.txt",
-                    "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100", "-vf", "fps=30,format=yuv420p",
-                    "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-shortest", "-movflags", "+faststart", out], check=True)
+    total = sum(d_ for _, d_ in lst)
+    music = pick_music(g)
+    afilter = f"afade=t=in:d=0.6,afade=t=out:st={max(0, total - 3):.2f}:d=3,volume={MUSIC_GAIN}"
+    cmd = ["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", f"{tmp}/list.txt"]
+    cmd += (["-stream_loop", "-1", "-i", music, "-af", afilter] if music else
+            ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"])
+    cmd += ["-vf", "fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "160k",
+            "-t", f"{total:.2f}", "-movflags", "+faststart", out]
+    subprocess.run(cmd, check=True)
+    print("music:", os.path.basename(music) if music else "none (silent)")
     print("notes:", {k: v[0] for k, v in notes.items()})
     print("total seconds:", round(sum(d_ for _, d_ in lst), 1))
 

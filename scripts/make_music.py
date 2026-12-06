@@ -58,7 +58,7 @@ def add(buf, x, pos):
     if s < len(buf): buf[s:e] += x[: e - s]
 
 
-def track(name, bpm, chords, bass_roots, scale, seed, bars, drums_from=4):
+def track(name, bpm, chords, bass_roots, scale, seed, bars, drums_from=4, outdir="assets/music"):
     rng = np.random.default_rng(seed); beat = 60 / bpm; bar = 4 * beat
     total = bars * bar + 4; L = np.zeros(int(SR * total)); R = np.zeros_like(L)
     mono = np.zeros_like(L); drums = np.zeros_like(L)
@@ -97,7 +97,7 @@ def track(name, bpm, chords, bass_roots, scale, seed, bars, drums_from=4):
     pcm = (np.stack([L, R], 1) * 32767).astype("<i2")
     with wave.open(f"/tmp/{name}.wav", "wb") as w:
         w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes())
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", f"/tmp/{name}.wav", "-c:a", "aac", "-b:a", "112k", f"assets/music/{name}.m4a"], check=True)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", f"/tmp/{name}.wav", "-c:a", "aac", "-b:a", "112k", f"{outdir}/{name}.m4a"], check=True)
     print(name, round(n_ / SR), "s")
 
 # name, bpm, chords (midi), bass roots, melody scale (pentatonic), seed, bars
@@ -107,3 +107,12 @@ track("endgame_calm", 68, [[50, 57, 60, 64, 69], [46, 53, 57, 60, 64], [53, 57, 
       [50, 46, 53, 48], [62, 65, 67, 69, 72, 74], 23, 44, drums_from=8)
 track("zugzwang_drive", 84, [[52, 55, 59, 62, 66], [48, 55, 59, 64, 67], [55, 59, 62, 66, 69], [50, 57, 62, 66, 69]],
       [52, 48, 55, 50], [64, 67, 69, 71, 74, 76], 37, 52, drums_from=2)
+
+# --- punchy ~1 minute tracks for the recap Shorts (beat from bar 0, higher energy) -> assets/music_shorts/
+import os; os.makedirs("assets/music_shorts", exist_ok=True)
+track("recap_drive", 100, [[48, 55, 60, 63, 67], [44, 51, 56, 60, 63], [51, 55, 58, 62, 67], [46, 53, 58, 62, 65]],
+      [48, 44, 51, 46], [72, 75, 77, 79, 82, 84], 51, 24, drums_from=0, outdir="assets/music_shorts")
+track("recap_tension", 92, [[50, 57, 60, 64, 69], [46, 53, 57, 60, 64], [48, 55, 60, 64, 67], [45, 52, 57, 60, 64]],
+      [50, 46, 48, 45], [74, 77, 79, 81, 84, 86], 63, 22, drums_from=0, outdir="assets/music_shorts")
+track("recap_glory", 108, [[52, 55, 59, 62, 66], [48, 55, 59, 64, 67], [55, 59, 62, 66, 69], [50, 57, 62, 66, 69]],
+      [52, 48, 55, 50], [76, 79, 81, 83, 86, 88], 77, 26, drums_from=0, outdir="assets/music_shorts")

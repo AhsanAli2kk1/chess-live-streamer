@@ -57,3 +57,8 @@ instead, so a manual run always streams something when any game is live. Disable
 - When a streamed game finishes, the landscape job makes a ~1 minute recap Short (`streamer/recap.py`) and uploads it to the
   channel (max 3 per job). If YouTube shows it as private, that is YouTube's rule for API projects that have not passed
   the YouTube API compliance audit - make it public in Studio or request the audit.
+
+## Music on recap Shorts
+Every recap Short gets a punchy ~1 minute track (fade in/out) from `assets/music_shorts/` (3 synthesized tracks; add your
+own royalty-free mp3/m4a there and they are used too). The track varies per game. Regenerate/extend the synthesized ones with
+`python scripts/make_music.py`.
