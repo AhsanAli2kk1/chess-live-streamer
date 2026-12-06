@@ -64,3 +64,7 @@ own royalty-free mp3/m4a there and they are used too). The track varies per game
 ## Fast games (rapid / blitz / bullet)
 Clocks tick live between moves; captions switch to seconds ("thought for 26 sec", "under 30 seconds left"); polling is every 3 s.
 Set repo variable `FALLBACK_ANY=false` to stream only the World Chess Championship.
+
+## Bitrate (no "bitrate too low" warnings)
+Streams are encoded at a constant bitrate with a steady 30 fps output: horizontal 4500k (`VIDEO_BITRATE`), vertical 6800k
+(`VERTICAL_BITRATE`). Our picture barely changes, so without CBR padding YouTube saw <1 Mbps and warned.

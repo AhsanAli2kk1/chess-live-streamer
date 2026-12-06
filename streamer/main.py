@@ -88,6 +88,7 @@ def with_ticking(st, elapsed):
 
 def start_ffmpeg(sink, dry_run, seconds, size=None, bitrate=None):
     size, bitrate = size or (C.W, C.H), bitrate or C.VIDEO_BITRATE
+    kbps = int("".join(ch for ch in bitrate if ch.isdigit()))
     cmd = ["ffmpeg", "-loglevel", "warning", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}",
            "-r", str(C.FPS), "-i", "-"]
     audio = None
@@ -97,8 +98,12 @@ def start_ffmpeg(sink, dry_run, seconds, size=None, bitrate=None):
         cmd += ["-stream_loop", "-1", "-i", audio, "-af", f"volume={C.MUSIC_VOLUME}"]
     else:
         cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
-    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-b:v", bitrate, "-maxrate", bitrate,
-           "-bufsize", "9000k", "-vf", "setsar=1", "-pix_fmt", "yuv420p", "-g", str(C.FPS * 2), "-c:a", "aac", "-b:a", "128k", "-shortest"]
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high",
+           "-b:v", bitrate, "-minrate", bitrate, "-maxrate", bitrate, "-bufsize", f"{2 * kbps}k",
+           "-x264-params", "nal-hrd=cbr:force-cfr=1",            # true constant bitrate (filler padding)
+           "-vf", f"fps={C.OUT_FPS},setsar=1", "-pix_fmt", "yuv420p",
+           "-g", str(C.OUT_FPS * 2), "-keyint_min", str(C.OUT_FPS * 2), "-sc_threshold", "0",
+           "-c:a", "aac", "-b:a", "128k", "-shortest"]
     cmd += ["out.mp4"] if dry_run else ["-f", "flv", sink]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
