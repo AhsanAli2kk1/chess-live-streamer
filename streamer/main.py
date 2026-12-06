@@ -86,24 +86,30 @@ def with_ticking(st, elapsed):
     return s
 
 
-def start_ffmpeg(sink, dry_run, seconds, size=None, bitrate=None):
+def start_ffmpeg(sink, dry_run, seconds, size=None, bitrate=None, out_size=None):
+    """Raw frames come from Python (software-paced), so timestamps are taken from the wall clock and the fps filter fills any
+    gap: the stream timeline can never fall behind real time (that is what makes YouTube say 'not receiving enough video')."""
     size, bitrate = size or (C.W, C.H), bitrate or C.VIDEO_BITRATE
     kbps = int("".join(ch for ch in bitrate if ch.isdigit()))
-    cmd = ["ffmpeg", "-loglevel", "warning", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}",
-           "-r", str(C.FPS), "-i", "-"]
+    cmd = ["ffmpeg", "-loglevel", "warning", "-y",
+           "-use_wallclock_as_timestamps", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-i", "-"]
     audio = None
     try: audio = build_audio()
     except Exception as e: print(f"::warning title=music::{e}")
-    if audio:   # quiet looping background music
-        cmd += ["-stream_loop", "-1", "-i", audio, "-af", f"volume={C.MUSIC_VOLUME}"]
+    if audio:   # quiet looping background music, read in real time
+        cmd += ["-re", "-stream_loop", "-1", "-i", audio, "-af", f"volume={C.MUSIC_VOLUME},aresample=async=1000"]
     else:
-        cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
-    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high",
-           "-b:v", bitrate, "-minrate", bitrate, "-maxrate", bitrate, "-bufsize", f"{2 * kbps}k",
-           "-x264-params", "nal-hrd=cbr:force-cfr=1",            # true constant bitrate (filler padding)
-           "-vf", f"fps={C.OUT_FPS},setsar=1", "-pix_fmt", "yuv420p",
-           "-g", str(C.OUT_FPS * 2), "-keyint_min", str(C.OUT_FPS * 2), "-sc_threshold", "0",
-           "-c:a", "aac", "-b:a", "128k", "-shortest"]
+        cmd += ["-re", "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+    vf = []
+    if out_size and tuple(out_size) != tuple(size):
+        vf.append(f"scale={out_size[0]}:{out_size[1]}:flags=bicubic")
+    vf += [f"fps={C.OUT_FPS}", "setsar=1"]
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency", "-profile:v", "high",
+            "-b:v", bitrate, "-minrate", bitrate, "-maxrate", bitrate, "-bufsize", f"{2 * kbps}k",
+            "-x264-params", "nal-hrd=cbr:force-cfr=1",            # true constant bitrate (filler padding)
+            "-vf", ",".join(vf), "-pix_fmt", "yuv420p",
+            "-g", str(C.OUT_FPS * 2), "-keyint_min", str(C.OUT_FPS * 2), "-sc_threshold", "0",
+            "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-shortest"]
     cmd += ["out.mp4"] if dry_run else ["-f", "flv", sink]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
@@ -159,7 +165,8 @@ def run(args):
         else:
             print("Set YT_* API secrets or YT_STREAM_KEY"); return 2
 
-    ff = start_ffmpeg(sink, args.dry_run, args.seconds, (C.VW, C.VH) if vertical else None, C.VERTICAL_BITRATE if vertical else None)
+    ff = start_ffmpeg(sink, args.dry_run, args.seconds, (C.VW, C.VH) if vertical else None, C.VERTICAL_BITRATE if vertical else None,
+                      C.VERTICAL_OUT if vertical else None)
     t0, tick, nxt, done_at, ver, frame, cver, com = time.time(), 1.0 / C.FPS, time.time(), None, -1, None, -1, Commentator()
     last_sec = -1
     try:

@@ -66,5 +66,8 @@ Clocks tick live between moves; captions switch to seconds ("thought for 26 sec"
 Set repo variable `FALLBACK_ANY=false` to stream only the World Chess Championship.
 
 ## Bitrate (no "bitrate too low" warnings)
-Streams are encoded at a constant bitrate with a steady 30 fps output: horizontal 4500k (`VIDEO_BITRATE`), vertical 6800k
-(`VERTICAL_BITRATE`). Our picture barely changes, so without CBR padding YouTube saw <1 Mbps and warned.
+Streams are encoded at a constant bitrate with a steady 30 fps output: horizontal 1280x720 at 4500k (`VIDEO_BITRATE`), vertical
+720x1280 at 4500k (`VERTICAL_BITRATE`, `VERTICAL_OUT`; frames are drawn at 1080x1920 and scaled down). Our picture barely changes, so without CBR padding YouTube saw <1 Mbps and warned.
+
+Timestamps come from the wall clock and audio is read in real time, so the stream cannot fall behind real time
+(YouTube's "not receiving enough video" / buffering error).
