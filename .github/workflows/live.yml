@@ -15,7 +15,10 @@ permissions:
 jobs:
   detect:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
+    concurrency:
+      group: live-watch
+      cancel-in-progress: false   # one watcher at a time; the next scheduled run waits and takes over
     outputs:
       rounds: ${{ steps.check.outputs.rounds }}
     env:
