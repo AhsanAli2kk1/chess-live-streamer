@@ -1,4 +1,4 @@
-"""Stream a live Lichess broadcast game to YouTube as a rendered board with engine eval.
+"""Stream a live Lichess broadcast to YouTube as a rendered board, shown as a smooth move-by-move replay (see player.py).
 
   python -m streamer.main                      # auto: find live round, create broadcast, stream
   python -m streamer.main --round-id XXXXXXXX  # force a specific Lichess broadcast round
@@ -6,51 +6,35 @@
 """
 import argparse, glob, os, random, subprocess, sys, tempfile, threading, time
 import chess, chess.pgn
+from PIL import Image
 from . import config as C, lichess, render, render_v, youtube
 from .analysis import Analyzer
 from .commentary import Commentator
-
-
-def game_state(game, event):
-    board, moves, last = game.board(), [], None
-    wclk = bclk = None; clks = []
-    for node in game.mainline():
-        moves.append(board.san(node.move)); last = node.move
-        c = node.clock(); clks.append(c)
-        if board.turn == chess.WHITE: wclk = c
-        else: bclk = c
-        board.push(node.move)
-    h = game.headers
-    return {"event": event, "white": h.get("White", "White"), "black": h.get("Black", "Black"),
-            "welo": h.get("WhiteElo", ""), "belo": h.get("BlackElo", ""), "board": board, "last": last,
-            "wclk": wclk, "bclk": bclk, "moves_san": moves, "clks": clks, "opening": game.headers.get("Opening", ""), "result": h.get("Result", "*")}
+from .player import Player, game_state, clamp
 
 
 class Shared:
     def __init__(self):
-        self.lock = threading.Lock(); self.state = None; self.version = 0
-        self.finished = False; self.live = True; self.error_since = None
-        self.featured, self.recaps = set(), {}; self.state_time = time.time()
+        self.lock = threading.Lock(); self.games = {}      # (white, black) -> {game, n, clks, arrival[], order}
+        self.finished = False; self.error_since = None; self.recaps = {}
 
 
-def poller(sh, an, round_id, event, pgn_file):
-    last_key = None
+def poller(sh, round_id, pgn_file):
+    """Fetch the round every few seconds; remember when each move first arrived (the player uses that for its buffer)."""
     while not sh.finished:
         try:
             games = lichess.parse_games(open(pgn_file).read()) if pgn_file else lichess.fetch_round_games(round_id)
-            g, live = lichess.pick_game(games)
-            for gg in games:   # remember games we featured, so a recap Short can be made when they finish
-                k = (gg.headers.get("White"), gg.headers.get("Black"))
-                if g is not None and gg is g: sh.featured.add(k)
-                if k in sh.featured and gg.headers.get("Result", "*") != "*": sh.recaps[k] = gg
-            if g:
-                st = game_state(g, event)
-                key = (st["white"], st["black"], len(st["moves_san"]), st["result"], st["wclk"], st["bclk"])
-                if key != last_key:
-                    if last_key is None or key[:3] != last_key[:3]: an.request(st["board"], len(st["moves_san"]))
-                    last_key = key
-                    with sh.lock: sh.state = st; sh.version += 1; sh.state_time = time.time()
-                sh.live = live
+            now = time.time()
+            with sh.lock:
+                for idx, g in enumerate(games):
+                    key = (g.headers.get("White", "?"), g.headers.get("Black", "?"))
+                    clks = [n.clock() for n in g.mainline()]
+                    rec = sh.games.get(key)
+                    if rec is None:
+                        rec = sh.games[key] = {"order": idx, "arrival": []}
+                    rec["game"], rec["clks"], rec["n"] = g, clks, len(clks)
+                    while len(rec["arrival"]) < rec["n"]:
+                        rec["arrival"].append(now)
             sh.error_since = None
         except Exception as e:
             print("poll error:", e, file=sys.stderr)
@@ -75,15 +59,6 @@ def build_audio():
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
                     "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", out], check=True)
     return out
-
-
-def with_ticking(st, elapsed):
-    """Show the running clock counting down between moves (display only)."""
-    s = dict(st)
-    key = "wclk" if st["board"].turn == chess.WHITE else "bclk"
-    if s.get(key) is not None:
-        s[key] = max(0, s[key] - elapsed)
-    return s
 
 
 def start_ffmpeg(sink, dry_run, seconds, size=None, bitrate=None, out_size=None):
@@ -128,27 +103,38 @@ def run(args):
     print("Streaming round", round_id or args.pgn)
 
     sh, an = Shared(), Analyzer()
-    threading.Thread(target=poller, args=(sh, an, round_id, event, args.pgn), daemon=True).start()
-    while sh.state is None and not sh.finished: time.sleep(0.5)
-    if sh.state is None: return 1
-    st = sh.state
-    if not sh.live and not args.pgn and (args.auto or not args.round_id):
+    threading.Thread(target=poller, args=(sh, round_id, args.pgn), daemon=True).start()
+    while not sh.games and not sh.finished: time.sleep(0.5)
+    if not sh.games: return 1
+    with sh.lock: games = dict(sh.games)
+    live = any(r["game"].headers.get("Result", "*") == "*" for r in games.values())
+    if not live and not args.pgn and (args.auto or not args.round_id):
         print("Round has no game in progress; not creating a broadcast."); sh.finished = True; an.stop(); return 0
 
+    fast_hint = lichess.is_fast(tour_name)
+    small = bool(args.pgn)   # local tests: short buffer
+    pl = Player(event, fast_hint=fast_hint, allow_finished=bool(args.pgn),
+                lag_fast=1.0 if small else None, lag_classical=1.0 if small else None)
+    pl.tick(games, time.time())
+    st = pl.view(games, time.time())
+    if st is None: print("No game to show."); sh.finished = True; an.stop(); return 0
+
     bid, sink = None, None
-    if not args.dry_run and youtube.api_enabled():   # never start a 2nd broadcast of a game that is already live
+    from .commentary import short as _short
+    if not args.dry_run and youtube.api_enabled():   # never start a 2nd broadcast of an event that is already live on the channel
         try:
-            from .commentary import short as _sh
-            a, b = _sh(st["white"]).lower(), _sh(st["black"]).lower()
-            if any(a in t and b in t and (("#shorts" in t) == vertical) for t in youtube.active_titles()):
-                print("This game is already being streamed on the channel; exiting."); sh.finished = True; an.stop(); return 0
+            key = tour_name.lower()[:40]
+            if any(key in t and (("#shorts" in t) == vertical) for t in youtube.active_titles()):
+                print("This event is already being streamed on the channel; exiting."); sh.finished = True; an.stop(); return 0
         except Exception as e:
             print(f"::warning title=duplicate check failed::{e}")
     if not args.dry_run:
-        from .commentary import short
-        base = f"🔴 LIVE: {short(st['white'])} vs {short(st['black'])} | {event}"
+        # one game (World Championship): names in the title; many games (fast events): the event name, games change over time
+        base = (f"🔴 LIVE: {_short(st['white'])} vs {_short(st['black'])} | {event}" if lichess.is_wcc(tour_name)
+                else f"🔴 LIVE: {event}")
         title = (base[:88] + " #Shorts") if vertical else base[:86] + " | Live Analysis"
-        desc = ("Live board, engine evaluation and analysis of this game. Unofficial stream: no official video or audio is used. "
+        desc = ("Live board, engine evaluation and analysis. Unofficial stream: no official video or audio is used. "
+                "Games are shown move by move with a short delay so every move is easy to follow. "
                 "Moves and clocks via the Lichess broadcast feed.\nLichess round: " + str(round_id) + ("\n#Shorts #chess" if vertical else ""))
         if youtube.api_enabled():
             if vertical: time.sleep(10)   # stagger so the two broadcasts are not created at the same instant
@@ -165,28 +151,34 @@ def run(args):
         else:
             print("Set YT_* API secrets or YT_STREAM_KEY"); return 2
 
-    ff = start_ffmpeg(sink, args.dry_run, args.seconds, (C.VW, C.VH) if vertical else None, C.VERTICAL_BITRATE if vertical else None,
+    size = (C.VW, C.VH) if vertical else (C.W, C.H)
+    ff = start_ffmpeg(sink, args.dry_run, args.seconds, size if vertical else None, C.VERTICAL_BITRATE if vertical else None,
                       C.VERTICAL_OUT if vertical else None)
-    t0, tick, nxt, done_at, ver, frame, cver, com = time.time(), 1.0 / C.FPS, time.time(), None, -1, None, -1, Commentator()
-    last_sec = -1
+    raw = Image.new("RGB", size, (24, 26, 30)).tobytes()
+    t0, tick, nxt, pver, frame, cver, com = time.time(), 1.0 / C.FPS, time.time(), -1, None, -1, Commentator()
+    last_sec, last_req = -1, None
     try:
         while True:
             now = time.time()
             if now - t0 > min(C.MAX_SECONDS, args.seconds or 1e9): break
-            tick_due = sh.live and int(now) != last_sec
-            if sh.version != ver or an.result is not getattr(frame, "_ev", None) or com.version != cver or frame is None or tick_due:
-                last_sec = int(now)
-                with sh.lock: st, ver, t_state = sh.state, sh.version, sh.state_time
-                ev = dict(an.result)
-                com.update_state(st); com.on_eval(ev); cver = com.version
-                dst = with_ticking(st, now - t_state) if (sh.live and st["result"] == "*") else st
-                frame = render_v.draw_frame_v(dst, ev, com.lines, event, com.hist) if vertical else render.draw_frame(dst, ev, com.lines, com.hist)
-                frame._ev = an.result
-                raw = frame.tobytes()
-            ff.stdin.write(raw)
-            if not sh.live and done_at is None: done_at = now
-            if done_at and now - done_at > C.POST_GAME_SECONDS: break
+            with sh.lock: games = dict(sh.games)
+            pl.tick(games, now)
+            if pl.phase == "result" and pl.cur in games: sh.recaps[pl.cur] = games[pl.cur]["game"]
+            if pl.idle_since is not None and now - pl.idle_since > C.POST_GAME_SECONDS: break   # nothing left to show
             if sh.finished: break
+            if pl.version != pver or an.result is not getattr(frame, "_ev", None) or com.version != cver or frame is None or int(now) != last_sec:
+                last_sec, pver = int(now), pl.version
+                st = pl.view(games, now)
+                if st is not None:
+                    req = (pl.cur, pl.shown)
+                    if req != last_req:      # analyse the position that is on screen (short thinking time when moves come fast)
+                        last_req = req; an.request(st["board"], len(st["moves_san"]), clamp(pl.gap_next * 0.6, 0.3, 1.5))
+                    ev = dict(an.result)
+                    com.update_state(st); com.on_eval(ev); cver = com.version
+                    frame = render_v.draw_frame_v(st, ev, com.lines, event, com.hist) if vertical else render.draw_frame(st, ev, com.lines, com.hist)
+                    frame._ev = an.result
+                    raw = frame.tobytes()
+            ff.stdin.write(raw)
             nxt += tick; time.sleep(max(0, nxt - time.time()))
     except BrokenPipeError:
         print("ffmpeg closed the pipe", file=sys.stderr)

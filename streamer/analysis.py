@@ -16,9 +16,9 @@ class Analyzer:
         if self.path:
             threading.Thread(target=self._run, daemon=True).start()
 
-    def request(self, board, ply=None):
+    def request(self, board, ply=None, secs=1.5):
         with self._lock:
-            self._req = (board.fen(), ply)
+            self._req = (board.fen(), ply, secs)
         self._ev.set()
 
     def stop(self):
@@ -36,10 +36,10 @@ class Analyzer:
                 req = self._req
             if not req:
                 continue
-            fen, ply = req
+            fen, ply, secs = req
             b = chess.Board(fen)
             try:
-                info = eng.analyse(b, chess.engine.Limit(time=1.5), info=chess.engine.INFO_ALL)
+                info = eng.analyse(b, chess.engine.Limit(time=secs), info=chess.engine.INFO_ALL)
                 sc = info["score"].white()
                 pv, bb, sans = info.get("pv", [])[:5], b.copy(), []
                 for m in pv:

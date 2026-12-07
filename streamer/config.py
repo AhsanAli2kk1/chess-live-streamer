@@ -32,3 +32,14 @@ VERTICAL_OUT = tuple(int(x) for x in env("VERTICAL_OUT", "720x1280").split("x"))
 BROADCAST_PRIVACY = env("BROADCAST_PRIVACY", "public")   # public | unlisted | private (use unlisted for tests)
 FALLBACK_ANY = env("FALLBACK_ANY", "true").lower() in ("1", "true", "yes")   # nothing important live -> stream the strongest live game
 AUTO_RECAP = env("AUTO_RECAP", "false").lower() in ("1", "true", "yes")   # OFF: no recap Shorts are uploaded after live streams
+
+# --- smooth match player (see player.py)
+LAG_FAST = float(env("LAG_FAST", "30"))              # seconds a move is held back in fast games (jitter buffer)
+LAG_CLASSICAL = float(env("LAG_CLASSICAL", "5"))
+MIN_GAP = float(env("MIN_GAP", "1.6"))               # fastest we ever show two consecutive moves
+MAX_GAP = float(env("MAX_GAP", "6"))                 # longest artificial wait between two moves that are both known
+RESULT_HOLD = float(env("RESULT_HOLD", "15"))        # seconds the winner banner stays up
+LAG_MAX = float(env("LAG_MAX", "45"))                # if the display falls this far behind what we received, move a little faster
+CATCHUP_FACTOR = float(env("CATCHUP_FACTOR", "0.6"))  # spacing multiplier while catching up
+CATCHUP_MIN = float(env("CATCHUP_MIN", "1.1"))       # never faster than this between two moves
+BACKLOG_SECONDS = float(env("BACKLOG_SECONDS", "1200"))  # finished games older than this are not replayed

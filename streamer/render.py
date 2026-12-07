@@ -112,6 +112,8 @@ def draw_frame(st, ev, lines=None, hist=None):
             yy += 4
     d.text((px + 20, H - 62), f"Live commentary & analysis • {CHANNEL_TAG}", font=font(18), fill=MUTED)
     d.text((px + 20, H - 40), "Unofficial · moves via Lichess broadcast", font=font(14), fill=MUTED)
+    if st.get("banner"):
+        draw_banner(im, (50, 300, 570, 450), *st["banner"])
     return im
 
 
@@ -124,3 +126,13 @@ def waiting_frame(msg):
     im = Image.new("RGB", (W, H), BG); d = ImageDraw.Draw(im)
     d.text((W // 2, H // 2), msg, font=font(40, True), fill=FG, anchor="mm")
     return im
+
+
+def draw_banner(im, box, title, sub=""):
+    """Big result banner over the board ('Sindarov wins', 'Draw', 'Next game starting soon')."""
+    d = ImageDraw.Draw(im, "RGBA")
+    x0, y0, x1, y1 = box; cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    d.rounded_rectangle(box, 26, fill=(8, 8, 12, 235), outline=ACCENT, width=5)
+    d.text((cx, cy - (24 if sub else 0)), title, font=fit_font(d, title, (x1 - x0) - 50, 76, True), fill=ACCENT, anchor="mm")
+    if sub:
+        d.text((cx, cy + 46), sub, font=font(32), fill=FG, anchor="mm")

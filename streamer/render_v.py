@@ -3,7 +3,7 @@ Safe zones: content stays inside x 110..970 and above y~1700 so the Shorts UI (r
 import io, textwrap
 import chess, chess.svg, cairosvg
 from PIL import Image, ImageDraw
-from .render import font, fmt_clock, fmt_eval, bar_fraction, arrows, best_for, draw_graph, BG, PANEL, FG, MUTED, ACCENT
+from .render import font, fmt_clock, fmt_eval, bar_fraction, arrows, best_for, draw_graph, draw_banner, BG, PANEL, FG, MUTED, ACCENT
 from .config import VW as W, VH as H, CHANNEL_TAG
 
 BS, BX = 860, 110
@@ -68,4 +68,6 @@ def draw_frame_v(st, ev, lines, event, hist=None):
     for r in rows[-5:]:
         d.text((BX + 30, y), r, font=font(32), fill=FG, anchor="lm"); y += 40
     d.text((W // 2, 1780), f"Live analysis • {CHANNEL_TAG}", font=font(34, True), fill=MUTED, anchor="mm")
+    if st.get("banner"):
+        draw_banner(im, (140, 640, 940, 860), *st["banner"])
     return im

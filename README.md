@@ -71,3 +71,14 @@ Streams are encoded at a constant bitrate with a steady 30 fps output: horizonta
 
 Timestamps come from the wall clock and audio is read in real time, so the stream cannot fall behind real time
 (YouTube's "not receiving enough video" / buffering error).
+
+## Smooth move-by-move replay (player.py)
+Lichess sends fast games in bursts, so the stream does not show the raw feed. It shows a replay with a short buffer:
+- every move one at a time, in order, never skipped; spacing follows the time the player really spent (clocks), clamped to
+  `MIN_GAP`..`MAX_GAP`; a burst of 4 moves is spread out instead of popping up together;
+- each move is held back `LAG_FAST` seconds (default 30; `LAG_CLASSICAL` 5 for the World Championship) so bursts can be absorbed;
+  if we fall more than `LAG_MAX` seconds behind, it moves a little faster;
+- one game at a time, no mid-game switching; when it ends a banner shows who won (`RESULT_HOLD` s), then the next game
+  starts from move 1 (ongoing games first, then recently finished ones not yet shown);
+- the running clock glides to the value of the next move instead of jumping.
+Local test: `python -m streamer.main --pgn samples/game7.pgn --dry-run --seconds 30`.
