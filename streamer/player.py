@@ -83,10 +83,10 @@ class Player:
         (replayed from move 1), so the stream keeps showing matches instead of waiting for the next round."""
         key = lambda kr: (-elo_sum(kr[1]["game"]), kr[1]["order"])
         todo = [(k, r) for k, r in games.items() if k not in self.done]
-        live = [kr for kr in todo if kr[1]["game"].headers.get("Result", "*") == "*"]
+        live = [kr for kr in todo if kr[1]["game"].headers.get("Result", "*") == "*" and kr[1]["n"] > 0]   # needs moves to show
         if live:
             return min(live, key=key)[0]
-        old = [kr for kr in todo if kr[1]["n"] > 0 and (self.allow_finished or now - kr[1]["arrival"][-1] <= C.BACKLOG_SECONDS)]
+        old = [kr for kr in todo if kr[1]["n"] > 0 and (self.allow_finished or now - kr[1].get("last_change", now) <= C.BACKLOG_SECONDS)]
         return min(old, key=key)[0] if old else None
 
     # ---- state machine

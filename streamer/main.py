@@ -30,11 +30,16 @@ def poller(sh, round_id, pgn_file):
                     key = (g.headers.get("White", "?"), g.headers.get("Black", "?"))
                     clks = [n.clock() for n in g.mainline()]
                     rec = sh.games.get(key)
-                    if rec is None:
-                        rec = sh.games[key] = {"order": idx, "arrival": []}
+                    first = rec is None
+                    if first:
+                        rec = sh.games[key] = {"order": idx, "arrival": [], "last_change": now}
                     rec["game"], rec["clks"], rec["n"] = g, clks, len(clks)
+                    if len(rec["arrival"]) < rec["n"]:
+                        rec["last_change"] = now
                     while len(rec["arrival"]) < rec["n"]:
-                        rec["arrival"].append(now)
+                        # moves that already existed when we first looked can be shown at once (no buffer wait);
+                        # only moves that arrive later are held back by the jitter buffer
+                        rec["arrival"].append(now - 3600 if first else now)
             sh.error_since = None
         except Exception as e:
             print("poll error:", e, file=sys.stderr)
