@@ -1,0 +1,23 @@
+name: diagnose-round
+on:
+  workflow_dispatch:
+    inputs:
+      round_id:
+        description: "Lichess broadcast round id (empty = the round the streamer would pick)"
+        required: false
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - env:
+          ROUND_ID: ${{ github.event.inputs.round_id }}
+        run: python -m streamer.diagnose
