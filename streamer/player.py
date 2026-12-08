@@ -32,6 +32,7 @@ def elo_sum(game):
 def game_state(game, event, upto=None, reveal=True):
     """Board state after `upto` plies (default all). The result is only revealed when `reveal` is True."""
     board, moves, last = game.board(), [], None
+    start_fen, c960 = board.fen(), bool(board.chess960)
     wclk = bclk = None; clks = []
     for i, node in enumerate(game.mainline()):
         if upto is not None and i >= upto:
@@ -47,7 +48,8 @@ def game_state(game, event, upto=None, reveal=True):
     return {"event": event, "white": h.get("White", "White"), "black": h.get("Black", "Black"),
             "welo": h.get("WhiteElo", ""), "belo": h.get("BlackElo", ""), "board": board, "last": last,
             "wclk": wclk, "bclk": bclk, "moves_san": moves, "clks": clks, "opening": h.get("Opening", ""),
-            "result": h.get("Result", "*") if reveal else "*", "banner": None}
+            "result": h.get("Result", "*") if reveal else "*", "banner": None,
+            "start_fen": start_fen, "chess960": c960}
 
 
 class Player:

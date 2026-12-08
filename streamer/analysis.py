@@ -18,7 +18,7 @@ class Analyzer:
 
     def request(self, board, ply=None, secs=1.5):
         with self._lock:
-            self._req = (board.fen(), ply, secs)
+            self._req = (board.fen(), ply, secs, bool(board.chess960))
         self._ev.set()
 
     def stop(self):
@@ -36,8 +36,12 @@ class Analyzer:
                 req = self._req
             if not req:
                 continue
-            fen, ply, secs = req
-            b = chess.Board(fen)
+            fen, ply, secs, c960 = req
+            b = chess.Board(fen, chess960=c960)
+            try:
+                eng.configure({"UCI_Chess960": c960})
+            except Exception:
+                pass
             try:
                 info = eng.analyse(b, chess.engine.Limit(time=secs), info=chess.engine.INFO_ALL)
                 sc = info["score"].white()

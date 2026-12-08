@@ -29,6 +29,8 @@ class Commentator:
 
     def update_state(self, st):
         mv, clks = st["moves_san"], st.get("clks", [])
+        if self.n == 0 and "start_fen" in st:
+            self.board = chess.Board(st["start_fen"], chess960=st.get("chess960", False))
         if len(mv) < self.n:
             self.reset()
         names = (short(st["white"]), short(st["black"]))
