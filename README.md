@@ -82,3 +82,8 @@ Lichess sends fast games in bursts, so the stream does not show the raw feed. It
   starts from move 1 (ongoing games first, then recently finished ones not yet shown);
 - the running clock glides to the value of the next move instead of jumping.
 Local test: `python -m streamer.main --pgn samples/game7.pgn --dry-run --seconds 30`.
+
+## Schedule (hands-free)
+The workflow runs every 30 minutes (cron `*/30`). If a stream is already running it exits immediately without doing anything.
+The World Chess Championship is the one exception: when it starts it replaces a lower-priority stream (e.g. a blitz round).
+A scheduled run that finds nothing keeps watching for up to 28 minutes, so no manual runs are needed.

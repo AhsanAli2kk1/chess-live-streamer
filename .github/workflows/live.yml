@@ -2,7 +2,7 @@ name: live-chess-stream
 
 on:
   schedule:
-    - cron: "*/10 * * * *"      # GitHub may delay/skip this; an external pinger (see README) makes it reliable
+    - cron: "*/30 * * * *"      # every 30 minutes; does nothing if a stream is already running
   workflow_dispatch:
     inputs:
       round_id:
@@ -15,10 +15,10 @@ permissions:
 jobs:
   detect:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    concurrency:
-      group: live-watch
-      cancel-in-progress: false   # one watcher at a time; the next scheduled run waits and takes over
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: write              # to see (and, for the World Championship, replace) a running stream
     outputs:
       rounds: ${{ steps.check.outputs.rounds }}
     env:
@@ -26,6 +26,7 @@ jobs:
       MAX_STREAMS: ${{ vars.MAX_STREAMS }}
       VERTICAL_STREAMS: ${{ vars.VERTICAL_STREAMS }}
       FALLBACK_ANY: ${{ vars.FALLBACK_ANY }}
+      GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
