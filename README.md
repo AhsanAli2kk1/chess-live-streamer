@@ -87,3 +87,9 @@ Local test: `python -m streamer.main --pgn samples/game7.pgn --dry-run --seconds
 The workflow runs every 30 minutes (cron `*/30`). If a stream is already running it exits immediately without doing anything.
 The World Chess Championship is the one exception: when it starts it replaces a lower-priority stream (e.g. a blitz round).
 A scheduled run that finds nothing keeps watching for up to 28 minutes, so no manual runs are needed.
+
+## Self-restarting watcher (no dependence on GitHub's cron)
+GitHub's own `schedule` only fires a few times a day. So the `detect` job is a long-lived watcher: it checks Lichess every
+minute for 330 minutes, and when it ends (game found, or time up) the `handoff` job dispatches the next run. There is always
+exactly one watcher alive (others exit at once). The cron entry is only a backup to restart the chain if it ever breaks.
+To stop everything: Actions -> cancel the running "live-chess-stream" run(s). To restart: Run workflow once.

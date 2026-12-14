@@ -2,12 +2,16 @@ name: live-chess-stream
 
 on:
   schedule:
-    - cron: "*/30 * * * *"      # every 30 minutes; does nothing if a stream is already running
+    - cron: "*/30 * * * *"      # backup only: GitHub fires this just a few times a day. The real loop is the self-restarting watcher.
   workflow_dispatch:
     inputs:
       round_id:
         description: "Optional Lichess broadcast round id to stream now (leave empty = auto-detect)"
         required: false
+      watch_minutes:
+        description: "How long the watcher keeps looking (default 330; 0 = check once and stop, no restart)"
+        required: false
+        default: "330"
 
 permissions:
   contents: read
@@ -15,7 +19,7 @@ permissions:
 jobs:
   detect:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 350
     permissions:
       contents: read
       actions: write              # to see (and, for the World Championship, replace) a running stream
@@ -38,7 +42,24 @@ jobs:
         id: check
         env:
           INPUT_ROUND: ${{ github.event.inputs.round_id }}
+          WATCH_MIN: ${{ github.event.inputs.watch_minutes }}
         run: python -m streamer.check
+
+  handoff:
+    # the watcher is done (found a game, or its time is up) -> start the next watcher, so there is always one watching
+    needs: detect
+    if: ${{ !cancelled() && github.event.inputs.round_id == '' && github.event.inputs.watch_minutes != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Start the next watcher
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/live.yml/dispatches" \
+            -d '{"ref":"${{ github.ref_name }}"}'
 
   stream:
     needs: detect

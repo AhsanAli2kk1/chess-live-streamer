@@ -1,9 +1,11 @@
-"""Decide what to stream; writes rounds=<json list> and live=true/false to $GITHUB_OUTPUT.
+"""The watcher. Decides what to stream and writes rounds=<json list> and live=true/false to $GITHUB_OUTPUT.
 
-- If a stream is already running, do nothing (exit fast) - except that the World Chess Championship takes over from a
-  lower-priority stream.
-- Otherwise find the World Chess Championship / best fast game. Scheduled runs keep watching for up to WATCH_SECONDS."""
-import json, os, sys, time
+GitHub's own cron fires only a few times a day, so this job is a long-lived watcher: it polls Lichess once a minute for up to
+WATCH_MIN minutes (default 330), then the workflow starts the next watcher (see live.yml 'handoff'). Rules:
+- only one watcher at a time;
+- if a stream is already running: do nothing, except that the World Chess Championship replaces a lower-priority stream;
+- otherwise stream the World Chess Championship or the best fast game as soon as one is live."""
+import json, os, time
 from . import lichess, running
 from .config import MAX_STREAMS, VERTICAL_STREAMS, FALLBACK_ANY
 
@@ -30,41 +32,47 @@ def write(rounds):
             f.write(f"rounds={json.dumps(slim)}\nlive={'true' if slim else 'false'}\n")
 
 
+def safe(fn, default):
+    try:
+        return fn()
+    except Exception as e:
+        print(f"::warning title=github-api error::{type(e).__name__}: {str(e)[:150]}")
+        return default
+
+
 def main():
     manual = os.environ.get("INPUT_ROUND", "").strip()
     if manual:
         return write([{"round_id": manual, "round_name": "", "tour_name": "Live Chess"}])
 
-    # 1) already streaming?  then don't run the flow
-    try:
-        streams = running.running_streams()
-    except Exception as e:
-        print(f"::warning title=running-check error::{type(e).__name__}: {e}")
-        streams = []
-    if streams:
-        peek = pick_once()
-        if peek and lichess.is_wcc(peek[0]["tour_name"]) and not any(lichess.is_wcc(s["name"]) for s in streams):
-            for run_id in sorted({s["run_id"] for s in streams}):
-                print(f"::notice title=World Championship::started - stopping run {run_id} (code {running.cancel_run(run_id)})")
-            return write(peek)
-        print(f"::notice title=already streaming::{[s['name'] for s in streams][:2]} - nothing to do")
+    if safe(running.other_watchers, []):
+        print("::notice title=watcher::another watcher is already running - this run ends")
         return write([])
 
-    # 2) nothing running: look for a game. Scheduled runs keep watching so a late timer cannot make us miss a start.
-    watch = int(os.environ.get("WATCH_SECONDS", "1680")) if os.environ.get("GITHUB_EVENT_NAME") == "schedule" else 0
-    deadline = time.time() + watch
+    minutes = int(os.environ.get("WATCH_MIN") or 330)
+    deadline = time.time() + minutes * 60
+    print(f"::notice title=watcher::watching Lichess every minute for {minutes} min")
+    rounds, announced = [], False
     while True:
+        streams = safe(running.running_streams, [])
         rounds = pick_once()
-        if rounds or time.time() >= deadline:
+        if streams:
+            if rounds and lichess.is_wcc(rounds[0]["tour_name"]) and not any(lichess.is_wcc(s["name"]) for s in streams):
+                for run_id in sorted({s["run_id"] for s in streams}):
+                    print(f"::notice title=World Championship::started - stopping run {run_id} (code {running.cancel_run(run_id)})")
+                break
+            rounds = []                                             # something is already streaming: do nothing
+            if not announced:
+                print(f"::notice title=already streaming::{[s['name'] for s in streams][:2]} - waiting"); announced = True
+        elif rounds:
+            break
+        if time.time() >= deadline:
+            rounds = []
             break
         time.sleep(60)
     if rounds:
         kind = "World Chess Championship" if lichess.is_wcc(rounds[0]["tour_name"]) else "fast game"
         print(f"::notice title=selected::{kind}: {rounds[0]['tour_name']} {rounds[0]['round_name']}")
-    try:
-        print(f"::notice title=lichess active broadcasts::{lichess.active_summary()}")
-    except Exception as e:
-        print(f"::warning title=active summary error::{e}")
     write(rounds)
 
 
