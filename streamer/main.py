@@ -138,19 +138,27 @@ def run(args):
         base = (f"🔴 LIVE: {_short(st['white'])} vs {_short(st['black'])} | {event}" if lichess.is_wcc(tour_name)
                 else f"🔴 LIVE: {event}")
         title = (base[:88] + " #Shorts") if vertical else base[:86] + " | Live Analysis"
+        thumb = None
+        try:                                           # build the thumbnail first so photo credits can go in the description
+            from .thumbnail import make_thumbnail, CREDITS
+            thumb = make_thumbnail(st, tour_name, round_name)
+        except Exception as e:
+            CREDITS = []
+            print(f"::warning title=thumbnail failed::{type(e).__name__}: {e}")
+        credit_txt = ("\nPlayer photos (Wikimedia Commons): " + "; ".join(CREDITS)) if CREDITS else ""
         desc = ("Live board, engine evaluation and analysis. Unofficial stream: no official video or audio is used. "
                 "Games are shown move by move with a short delay so every move is easy to follow. "
-                "Moves and clocks via the Lichess broadcast feed.\nLichess round: " + str(round_id) + ("\n#Shorts #chess" if vertical else ""))
+                "Moves and clocks via the Lichess broadcast feed.\nLichess round: " + str(round_id) + credit_txt + ("\n#Shorts #chess" if vertical else ""))
         if youtube.api_enabled():
             if vertical: time.sleep(10)   # stagger so the two broadcasts are not created at the same instant
             b = youtube.create_broadcast(title, desc); bid, sink = b["broadcast_id"], b["rtmp_url"]
             print("YouTube broadcast:", f"https://youtube.com/watch?v={bid}")
-            try:
-                from .thumbnail import make_thumbnail
-                youtube.set_thumbnail(bid, make_thumbnail(st, tour_name, round_name))
-                print("Thumbnail set")
-            except Exception as e:  # never let a thumbnail problem stop the stream
-                print(f"::warning title=thumbnail failed::{type(e).__name__}: {e}")
+            if thumb:
+                try:
+                    youtube.set_thumbnail(bid, thumb)
+                    print("Thumbnail set")
+                except Exception as e:  # never let a thumbnail problem stop the stream
+                    print(f"::warning title=thumbnail upload failed::{type(e).__name__}: {e}")
         elif C.YT_STREAM_KEY:
             sink = f"rtmp://a.rtmp.youtube.com/live2/{C.YT_STREAM_KEY}"
         else:

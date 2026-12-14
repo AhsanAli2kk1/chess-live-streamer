@@ -35,7 +35,10 @@ def load_players():
         return {}
 
 
-def player_info(name, elo, players):
+CREDITS = []   # photo credit lines collected while building a thumbnail (added to the broadcast description)
+
+
+def player_info(name, elo, players, fide=None):
     key = short(name).lower()
     p = dict(players.get(key, {}))
     p.setdefault("display", short(name).upper())
@@ -43,6 +46,14 @@ def player_info(name, elo, players):
     p.setdefault("flag", ""); p.setdefault("priority", 0)
     ph = p.get("photo")
     p["photo_img"] = Image.open(os.path.join(HERE, "players", ph)).convert("RGB") if ph and os.path.exists(os.path.join(HERE, "players", ph)) else None
+    if p["photo_img"] is None:                       # no photo of ours: look for a free-licensed portrait (Wikimedia Commons)
+        try:
+            from . import photos
+            got = photos.get_photo(name, fide)
+            if got:
+                p["photo_img"] = got[0]; CREDITS.append(got[1])
+        except Exception as e:
+            print("player photo lookup failed:", type(e).__name__, str(e)[:100])
     return p
 
 
@@ -104,9 +115,9 @@ def piece_img(sym_color, size):
 
 
 def make_thumbnail(st, tour, rnd, out="thumb.jpg"):
-    players = load_players()
-    a = player_info(st["white"], st.get("welo", ""), players)
-    b = player_info(st["black"], st.get("belo", ""), players)
+    players = load_players(); CREDITS.clear()
+    a = player_info(st["white"], st.get("welo", ""), players, st.get("wfide"))
+    b = player_info(st["black"], st.get("belo", ""), players, st.get("bfide"))
     left, right = (a, b) if a["priority"] >= b["priority"] else (b, a)
 
     # background: deep blue + glow

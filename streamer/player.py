@@ -49,7 +49,8 @@ def game_state(game, event, upto=None, reveal=True):
             "welo": h.get("WhiteElo", ""), "belo": h.get("BlackElo", ""), "board": board, "last": last,
             "wclk": wclk, "bclk": bclk, "moves_san": moves, "clks": clks, "opening": h.get("Opening", ""),
             "result": h.get("Result", "*") if reveal else "*", "banner": None,
-            "start_fen": start_fen, "chess960": c960}
+            "start_fen": start_fen, "chess960": c960,
+            "wfide": h.get("WhiteFideId"), "bfide": h.get("BlackFideId")}
 
 
 class Player:
