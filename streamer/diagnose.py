@@ -7,7 +7,15 @@ from .player import elo_sum
 def main():
     rid = os.environ.get("ROUND_ID", "").strip()
     if not rid:
-        r = lichess.pick_streams()
+        import contextlib, io
+        try:
+            print(f"::notice title=lichess active broadcasts::{lichess.active_summary(14)}")
+        except Exception as e:
+            print(f"::warning title=active::{e}")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            r = lichess.pick_streams()
+        print(f"::notice title=selection log::{' | '.join(buf.getvalue().splitlines())[:900] or '(nothing considered)'}")
         rid = r[0]["round_id"] if r else ""
         print(f"::notice title=picked::{r[0]['tour_name']} {r[0]['round_name']} ({rid})" if r else "::notice title=picked::nothing live")
     if not rid:
