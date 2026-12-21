@@ -111,4 +111,4 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_LIVE_REFRESH_TOKEN: ${{ secrets.YT_LIVE_REFRESH_TOKEN }}
           YT_STREAM_KEY: ${{ secrets.YT_STREAM_KEY }}
-        run: python -m streamer.main --round-id "${{ matrix.round.round_id }}" --auto
+        run: python -m streamer.main --round-id "${{ matrix.round.round_id }}" ${{ matrix.round.auto }}

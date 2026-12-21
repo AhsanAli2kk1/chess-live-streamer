@@ -24,7 +24,8 @@ def write(rounds):
     slim = []
     for r in rounds:
         for layout in (["landscape", "vertical"] if VERTICAL_STREAMS else ["landscape"]):
-            slim.append({"round_id": r["round_id"], "round_name": r["round_name"], "tour_name": r["tour_name"], "layout": layout})
+            slim.append({"round_id": r["round_id"], "round_name": r["round_name"], "tour_name": r["tour_name"], "layout": layout,
+                         "auto": "" if r.get("manual") else "--auto"})      # a manual round id may be replayed even if finished
     print(f"::notice title=live-check::rounds to stream: {slim}")
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
@@ -43,7 +44,7 @@ def safe(fn, default):
 def main():
     manual = os.environ.get("INPUT_ROUND", "").strip()
     if manual:
-        return write([{"round_id": manual, "round_name": "", "tour_name": "Live Chess"}])
+        return write([{"round_id": manual, "round_name": "", "tour_name": "Live Chess", "manual": True}])
 
     if safe(running.other_watchers, []):
         print("::notice title=watcher::another watcher is already running - this run ends")
