@@ -94,6 +94,9 @@ def start_ffmpeg(sink, dry_run, seconds, size=None, bitrate=None, out_size=None)
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
 
+CHAT = {"sent": 0, "err": ""}
+
+
 def chat_worker(bid, q, stop):
     """Posts a few messages in the live chat (welcome, result of each game). Never raises; capped by CHAT_MAX."""
     sent = 0
@@ -108,9 +111,9 @@ def chat_worker(bid, q, stop):
             try:
                 chat_id = chat_id or youtube.live_chat_id(bid)
                 if chat_id:
-                    youtube.post_chat(chat_id, msg); sent += 1; break
+                    youtube.post_chat(chat_id, msg); sent += 1; CHAT["sent"] = sent; break
             except Exception as e:
-                print(f"chat post failed: {type(e).__name__}: {str(e)[:100]}", file=sys.stderr)
+                CHAT["err"] = f"{type(e).__name__}: {str(e)[:140]}"
             if stop.wait(20): return
 
 
@@ -235,7 +238,7 @@ def run(args):
     except BrokenPipeError:
         print("ffmpeg closed the pipe", file=sys.stderr)
     finally:
-        print(f"::notice title=stream summary::broadcast {bid}; games finished on screen: {len(announced)}; engine ok: {book.ok}; flashes/quizzes handled by player")
+        print(f"::notice title=stream summary::broadcast {bid}; games finished on screen: {len(announced)}; engine ok: {book.ok}; chat messages sent: {CHAT['sent']}; last chat error: {CHAT['err'] or 'none'}")
         sh.finished = True; book.stop(); chat_stop.set()
         try: ff.stdin.close()
         except Exception: pass
