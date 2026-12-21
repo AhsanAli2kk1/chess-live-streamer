@@ -4,11 +4,11 @@
   python -m streamer.main --round-id XXXXXXXX  # force a specific Lichess broadcast round
   python -m streamer.main --pgn samples/sample.pgn --dry-run --seconds 15   # local test -> out.mp4
 """
-import argparse, glob, os, random, subprocess, sys, tempfile, threading, time
+import argparse, glob, os, queue, random, subprocess, sys, tempfile, threading, time
 import chess, chess.pgn
 from PIL import Image
 from . import config as C, lichess, render, render_v, youtube
-from .analysis import Analyzer
+from .evalbook import EvalBook
 from .commentary import Commentator
 from .player import Player, game_state, clamp
 
@@ -94,6 +94,26 @@ def start_ffmpeg(sink, dry_run, seconds, size=None, bitrate=None, out_size=None)
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
 
+def chat_worker(bid, q, stop):
+    """Posts a few messages in the live chat (welcome, result of each game). Never raises; capped by CHAT_MAX."""
+    sent = 0
+    time.sleep(30)                                   # let the stream go live first
+    while not stop.is_set() and sent < C.CHAT_MAX:
+        try:
+            msg = q.get(timeout=5)
+        except queue.Empty:
+            continue
+        chat_id = None
+        for _ in range(12):
+            try:
+                chat_id = chat_id or youtube.live_chat_id(bid)
+                if chat_id:
+                    youtube.post_chat(chat_id, msg); sent += 1; break
+            except Exception as e:
+                print(f"chat post failed: {type(e).__name__}: {str(e)[:100]}", file=sys.stderr)
+            if stop.wait(20): return
+
+
 def run(args):
     round_id = args.round_id
     tour_name, round_name = args.tour or "Live Chess", args.round_name or ""
@@ -107,22 +127,22 @@ def run(args):
     vertical = args.layout == "vertical"
     print("Streaming round", round_id or args.pgn)
 
-    sh, an = Shared(), Analyzer()
+    sh, book = Shared(), EvalBook()
     threading.Thread(target=poller, args=(sh, round_id, args.pgn), daemon=True).start()
     while not sh.games and not sh.finished: time.sleep(0.5)
     if not sh.games: return 1
     with sh.lock: games = dict(sh.games)
     live = any(r["game"].headers.get("Result", "*") == "*" for r in games.values())
     if not live and not args.pgn and (args.auto or not args.round_id):
-        print("Round has no game in progress; not creating a broadcast."); sh.finished = True; an.stop(); return 0
+        print("Round has no game in progress; not creating a broadcast."); sh.finished = True; book.stop(); return 0
 
     fast_hint = lichess.is_fast(tour_name)
     small = bool(args.pgn)   # local tests: short buffer
     pl = Player(event, fast_hint=fast_hint, allow_finished=bool(args.pgn),
-                lag_fast=1.0 if small else None, lag_classical=1.0 if small else None)
+                lag_fast=1.0 if small else None, lag_classical=1.0 if small else None, book=book)
     pl.tick(games, time.time())
     st = pl.view(games, time.time())
-    if st is None: print("No game to show."); sh.finished = True; an.stop(); return 0
+    if st is None: print("No game to show."); sh.finished = True; book.stop(); return 0
 
     bid, sink = None, None
     from .commentary import short as _short
@@ -130,14 +150,15 @@ def run(args):
         try:
             key = tour_name.lower()[:40]
             if any(key in t and (("#shorts" in t) == vertical) for t in youtube.active_titles()):
-                print("This event is already being streamed on the channel; exiting."); sh.finished = True; an.stop(); return 0
+                print("This event is already being streamed on the channel; exiting."); sh.finished = True; book.stop(); return 0
         except Exception as e:
             print(f"::warning title=duplicate check failed::{e}")
     if not args.dry_run:
         # one game (World Championship): names in the title; many games (fast events): the event name, games change over time
-        base = (f"🔴 LIVE: {_short(st['white'])} vs {_short(st['black'])} | {event}" if lichess.is_wcc(tour_name)
-                else f"🔴 LIVE: {event}")
-        title = (base[:88] + " #Shorts") if vertical else base[:86] + " | Live Analysis"
+        hook = "Win Chance, Blunder Alerts & Guess the Move"
+        names = f"{_short(st['white'])} vs {_short(st['black'])} | " if lichess.is_wcc(tour_name) else ""
+        title = f"🔴 LIVE: {names}{event}"[:100 - len(hook) - 3] + f" | {hook}"
+        if vertical: title = f"🔴 LIVE: {names}{event}"[:90] + " #Shorts"
         thumb = None
         try:                                           # build the thumbnail first so photo credits can go in the description
             from .thumbnail import make_thumbnail, CREDITS
@@ -145,10 +166,16 @@ def run(args):
         except Exception as e:
             CREDITS = []
             print(f"::warning title=thumbnail failed::{type(e).__name__}: {e}")
-        credit_txt = ("\nPlayer photos (Wikimedia Commons): " + "; ".join(CREDITS)) if CREDITS else ""
-        desc = ("Live board, engine evaluation and analysis. Unofficial stream: no official video or audio is used. "
-                "Games are shown move by move with a short delay so every move is easy to follow. "
-                "Moves and clocks via the Lichess broadcast feed.\nLichess round: " + str(round_id) + credit_txt + ("\n#Shorts #chess" if vertical else ""))
+        credit_txt = ("\n\nPlayer photos (Wikimedia Commons): " + "; ".join(CREDITS)) if CREDITS else ""
+        desc = (f"{event}: every game shown move by move, never skipping a move, about {int(C.LAG_FAST)} seconds behind the live feed so it is easy to follow.\n\n"
+                "What you will see:\n"
+                "- WIN CHANCE bar: who is winning right now, and the engine's best move (green arrow)\n"
+                "- BLUNDER / MISTAKE / BRILLIANT alerts the moment they happen\n"
+                "- GUESS THE MOVE challenges: type your move in the chat before it is played\n"
+                "- Result card after every game with accuracy and the turning point\n\n"
+                "Predict the winner in the chat: W (White), B (Black) or D (Draw). Like and subscribe so you never miss a game!\n\n"
+                "Unofficial stream: no official video or audio is used. Moves and clocks via the Lichess broadcast feed.\nLichess round: "
+                + str(round_id) + credit_txt + "\n\n#chess #livechess #chessstream" + (" #Shorts" if vertical else ""))
         if youtube.api_enabled():
             if vertical: time.sleep(10)   # stagger so the two broadcasts are not created at the same instant
             b = youtube.create_broadcast(title, desc); bid, sink = b["broadcast_id"], b["rtmp_url"]
@@ -169,34 +196,47 @@ def run(args):
                       C.VERTICAL_OUT if vertical else None)
     raw = Image.new("RGB", size, (24, 26, 30)).tobytes()
     t0, tick, nxt, pver, frame, cver, com = time.time(), 1.0 / C.FPS, time.time(), -1, None, -1, Commentator()
-    last_sec, last_req = -1, None
+    last_sec, last_q, announced = -1, -1, set()
+    chat_q, chat_stop = queue.Queue(), threading.Event()
+    if bid and C.CHAT_ENABLED:
+        threading.Thread(target=chat_worker, args=(bid, chat_q, chat_stop), daemon=True).start()
+        chat_q.put("Welcome! Every move is shown one by one. Predict the winner: type W (White), B (Black) or D (Draw). "
+                   "Watch for BLUNDER alerts and GUESS THE MOVE challenges!")
     try:
         while True:
             now = time.time()
             if now - t0 > min(C.MAX_SECONDS, args.seconds or 1e9): break
             with sh.lock: games = dict(sh.games)
+            if pl.cur in games:                       # the engine analyses the game on screen, ahead of what is shown
+                book.feed(pl.cur, games[pl.cur]["game"], pl._is_fast(games[pl.cur])); book.set_focus(pl.cur)
             pl.tick(games, now)
-            if pl.phase == "result" and pl.cur in games: sh.recaps[pl.cur] = games[pl.cur]["game"]
+            if pl.phase == "result" and pl.cur in games:
+                sh.recaps[pl.cur] = games[pl.cur]["game"]
+                if pl.cur not in announced:
+                    announced.add(pl.cur)
+                    stv = pl.view(games, now)
+                    if stv and stv.get("banner"):
+                        t, sub, lines = (list(stv["banner"]) + ["", []])[:3]
+                        chat_q.put(f"{t}! ({sub.split('·')[0].strip()}) " + (lines[0] if lines else "") + "  Next game coming up - who wins it? Type W, B or D!")
             if pl.idle_since is not None and now - pl.idle_since > C.POST_GAME_SECONDS: break   # nothing left to show
             if sh.finished: break
-            if pl.version != pver or an.result is not getattr(frame, "_ev", None) or com.version != cver or frame is None or int(now) != last_sec:
-                last_sec, pver = int(now), pl.version
+            quiz_tick = pl.phase == "quiz" and int(now * 4) != last_q
+            if pl.version != pver or com.version != cver or frame is None or int(now) != last_sec or quiz_tick:
+                last_sec, pver, last_q = int(now), pl.version, int(now * 4)
                 st = pl.view(games, now)
                 if st is not None:
-                    req = (pl.cur, pl.shown)
-                    if req != last_req:      # analyse the position that is on screen (short thinking time when moves come fast)
-                        last_req = req; an.request(st["board"], len(st["moves_san"]), clamp(pl.gap_next * 0.6, 0.3, 1.5))
-                    ev = dict(an.result)
+                    ev = st["ev"]
                     com.update_state(st); com.on_eval(ev); cver = com.version
-                    frame = render_v.draw_frame_v(st, ev, com.lines, event, com.hist) if vertical else render.draw_frame(st, ev, com.lines, com.hist)
-                    frame._ev = an.result
+                    frame = (render_v.draw_frame_v(st, ev, com.lines, event, st["hist"]) if vertical
+                             else render.draw_frame(st, ev, com.lines, st["hist"]))
                     raw = frame.tobytes()
             ff.stdin.write(raw)
             nxt += tick; time.sleep(max(0, nxt - time.time()))
     except BrokenPipeError:
         print("ffmpeg closed the pipe", file=sys.stderr)
     finally:
-        sh.finished = True; an.stop()
+        print(f"::notice title=stream summary::broadcast {bid}; games finished on screen: {len(announced)}; engine ok: {book.ok}; flashes/quizzes handled by player")
+        sh.finished = True; book.stop(); chat_stop.set()
         try: ff.stdin.close()
         except Exception: pass
         ff.wait(timeout=60)

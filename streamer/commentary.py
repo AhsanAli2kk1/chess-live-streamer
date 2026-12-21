@@ -79,7 +79,7 @@ class Commentator:
         self.hist[ply] = val(ev)
         if self.last_eval and ply > self.last_eval[0]:
             pply, pev = self.last_eval
-            if ply - pply <= 2 and abs(val(ev) - val(pev)) >= 120 and ply in self.labels:
+            if ply - pply <= 2 and abs(val(ev) - val(pev)) >= 120 and ply in self.labels and not (abs(val(ev)) >= 600 and abs(val(pev)) >= 600):
                 self._add(f"Eval swings {fmt_eval(pev)} → {fmt_eval(ev)} after {self.labels[ply]}")
         if not self.last_eval or ply > self.last_eval[0]:
             self.last_eval = (ply, ev)

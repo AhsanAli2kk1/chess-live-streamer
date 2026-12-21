@@ -43,3 +43,12 @@ LAG_MAX = float(env("LAG_MAX", "45"))                # if the display falls this
 CATCHUP_FACTOR = float(env("CATCHUP_FACTOR", "0.6"))  # spacing multiplier while catching up
 CATCHUP_MIN = float(env("CATCHUP_MIN", "1.1"))       # never faster than this between two moves
 BACKLOG_SECONDS = float(env("BACKLOG_SECONDS", "1200"))  # finished games older than this are not replayed
+
+# --- engagement layer (engine book, alerts, "guess the move")
+QUIZ_MAX = int(env("QUIZ_MAX", "2"))                 # 'guess the move' pauses per game (0 = off)
+QUIZ_FAST = float(env("QUIZ_FAST", "8"))             # seconds viewers get to guess (fast games)
+QUIZ_CLASSICAL = float(env("QUIZ_CLASSICAL", "12"))
+FLASH_SECONDS = float(env("FLASH_SECONDS", "4.5"))   # how long a BLUNDER / BRILLIANT banner stays
+GATE_SECONDS = float(env("GATE_SECONDS", "4"))       # max wait for the engine before showing a move anyway
+CHAT_ENABLED = env("CHAT_ENABLED", "true").lower() in ("1", "true", "yes")   # welcome + result messages in the live chat
+CHAT_MAX = int(env("CHAT_MAX", "12"))                                          # max chat messages per stream (API quota)

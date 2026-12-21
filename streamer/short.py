@@ -39,13 +39,19 @@ def game_no(h):
     return str(int(m[0])) if m else "?"
 
 
+def comment_text(node):
+    """All comments of a PGN node (python-chess 1.x: .comment, 2.x: .comments)."""
+    c = getattr(node, "comments", None)
+    return " ".join(c) if c else (getattr(node, "comment", "") or "")
+
+
 def emt_seconds(node):
-    m = re.search(r"\[%emt (\d+):(\d+):(\d+)\]", node.comment or "")
+    m = re.search(r"\[%emt (\d+):(\d+):(\d+)\]", comment_text(node))
     return int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) if m else None
 
 
 def pgn_eval(node):
-    m = re.search(r"\[%eval (#?-?[\d.]+)\]", node.comment or "")
+    m = re.search(r"\[%eval (#?-?[\d.]+)\]", comment_text(node))
     if not m: return None
     v = m[1]
     if v.startswith("#"): return {"cp": None, "mate": int(v[1:])}

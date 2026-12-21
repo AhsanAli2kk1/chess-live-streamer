@@ -53,14 +53,25 @@ def game_state(game, event, upto=None, reveal=True):
             "wfide": h.get("WhiteFideId"), "bfide": h.get("BlackFideId")}
 
 
+TICKER = ["Who wins?  Type W, B or D in the chat!",
+          "Guess the move: type yours in chat before it is played",
+          "Like  ·  Subscribe  ·  @CheckmateGenz - live chess every day",
+          "Green arrow = the engine's best move"]
+FLASH = {"blunder": ("BLUNDER!", "??", "bad"), "mistake": ("MISTAKE", "?", "warn"), "brilliant": ("BRILLIANT!!", "!!", "great")}
+
+
 class Player:
-    def __init__(self, event, fast_hint=False, allow_finished=False, lag_fast=None, lag_classical=None):
-        self.event, self.fast_hint, self.allow_finished = event, fast_hint, allow_finished
+    def __init__(self, event, fast_hint=False, allow_finished=False, lag_fast=None, lag_classical=None, book=None):
+        self.event, self.fast_hint, self.allow_finished, self.book = event, fast_hint, allow_finished, book
         self.lag_fast = C.LAG_FAST if lag_fast is None else lag_fast
         self.lag_classical = C.LAG_CLASSICAL if lag_classical is None else lag_classical
         self.cur, self.shown, self.t_shown, self.gap_next = None, 0, 0.0, C.MIN_GAP
         self.phase, self.hold_until, self.idle_since = "idle", 0.0, None
         self.done, self.version, self.last_st = set(), 0, None
+        self._new_game_state()
+
+    def _new_game_state(self):
+        self.quizzes, self.last_quiz_ply, self.quiz, self.flash, self.gate_since, self.stats = 0, -99, None, None, None, None
 
     # ---- helpers
     def _is_fast(self, rec):
@@ -92,6 +103,34 @@ class Player:
         old = [kr for kr in todo if kr[1]["n"] > 0 and (self.allow_finished or now - kr[1].get("last_change", now) <= C.BACKLOG_SECONDS)]
         return min(old, key=key)[0] if old else None
 
+    # ---- engine-driven drama
+    def _book_ok(self):
+        return bool(self.book and self.book.ok)
+
+    def _engine_ready(self, k, now):
+        """Wait (briefly) until the engine has looked at move k, so what we show is always backed by an evaluation."""
+        if not self._book_ok() or self.book.ready(self.cur, k):
+            self.gate_since = None
+            return True
+        if self.gate_since is None:
+            self.gate_since = now
+        return now - self.gate_since >= C.GATE_SECONDS
+
+    def _show(self, k, now, lab, from_quiz=False):
+        self.shown, self.t_shown, self.gate_since = k, now, None
+        if lab and lab["label"] in FLASH:
+            self.flash = {"until": now + C.FLASH_SECONDS + (3 if from_quiz else 0), "lab": lab, "k": k}
+
+    def _advance(self, rec, k, now):
+        lab = self.book.classify(self.cur, k) if (self._book_ok() and self.book.ready(self.cur, k)) else None
+        if (lab and lab["label"] in ("blunder", "brilliant") and C.QUIZ_MAX > 0 and self.quizzes < C.QUIZ_MAX
+                and k >= 10 and k - self.last_quiz_ply >= 16):
+            secs = C.QUIZ_FAST if self._is_fast(rec) else C.QUIZ_CLASSICAL        # 'guess the move' pause before the move is shown
+            self.phase, self.quizzes, self.last_quiz_ply = "quiz", self.quizzes + 1, k
+            self.quiz = {"k": k, "until": now + secs, "total": secs, "side": "White" if k % 2 == 1 else "Black", "lab": lab}
+            return
+        self._show(k, now, lab)
+
     # ---- state machine
     def tick(self, games, now):
         changed = False
@@ -102,11 +141,15 @@ class Player:
                     self.idle_since = now
             else:
                 self.cur, self.shown, self.t_shown, self.phase, self.idle_since = k, 0, now, "playing", None
-                changed = True
+                self._new_game_state(); changed = True
         else:
             rec = games.get(self.cur)
             if rec is None:                                   # game disappeared from the feed
                 self.phase, changed = "idle", True
+            elif self.phase == "quiz":
+                if now >= self.quiz["until"]:
+                    q = self.quiz; self.phase, self.quiz = "playing", None
+                    self._show(q["k"], now, q["lab"], from_quiz=True); changed = True
             elif self.phase == "playing":
                 if self.shown < rec["n"]:
                     k = self.shown + 1
@@ -114,11 +157,12 @@ class Player:
                     due = rec["arrival"][k - 1] + self._lag(rec)
                     if self.shown > 0:
                         due = max(due, self.t_shown + self.gap_next)
-                    if now >= due:
-                        self.shown, self.t_shown, changed = k, now, True
-                if self.shown == rec["n"] and rec["game"].headers.get("Result", "*") != "*":
+                    if now >= due and self._engine_ready(k, now):
+                        self._advance(rec, k, now); changed = True
+                if self.phase == "playing" and self.shown == rec["n"] and rec["game"].headers.get("Result", "*") != "*":
                     self.phase, self.hold_until, changed = "result", now + C.RESULT_HOLD, True
                     self.done.add(self.cur)
+                    self.stats = self.book.stats(self.cur, rec["n"]) if self._book_ok() else None
             elif self.phase == "result" and now >= self.hold_until:
                 self.phase, changed = "idle", True
         if changed:
@@ -131,16 +175,50 @@ class Player:
         if rec is None:
             if self.last_st is None:
                 return None
-            st = dict(self.last_st); st["banner"] = ("Next game starting soon", "")
+            st = dict(self.last_st); st["banner"] = ("Next game starting soon", ""); st["flash"] = st["quiz"] = None
             return st
         reveal = self.phase == "result"
         st = game_state(rec["game"], self.event, upto=self.shown, reveal=reveal)
         self._glide_clock(st, rec, now)
+        h = rec["game"].headers
+        # engine data for what is on the board
+        ev = {"cp": None, "mate": None, "pv": "", "ply": None, "best": None, "wp": 50.0}
+        if self._book_ok():
+            e = self.book.get(self.cur, self.shown)
+            if e:
+                ev = {"cp": e["cp"], "mate": e["mate"], "pv": e["pv"], "ply": self.shown, "best": e["best"], "wp": e["wp"]}
+            st["hist"] = self.book.series(self.cur, self.shown)
+        else:
+            st["hist"] = []
+        st["flash"] = st["quiz"] = st["badge"] = None
+        if self.phase == "quiz" and self.quiz:
+            ev["best"], ev["pv"] = None, ""                    # do not give the answer away
+            st["quiz"] = {"left": max(0.0, self.quiz["until"] - now), "total": self.quiz["total"], "side": self.quiz["side"]}
+        elif self.flash and now < self.flash["until"] and self.flash["k"] == self.shown:
+            lab = self.flash["lab"]; title, sym, kind = FLASH[lab["label"]]
+            if lab["label"] == "brilliant":
+                sub = f"{lab['played_san']}!!  ·  the engine's top choice - and a sacrifice!"
+            else:
+                sub = f"{lab['played_san']}{sym}  ·  best was {lab['best_san']}  ·  win chance -{lab['loss']:.0f}%"
+            st["flash"] = (title, sub, kind)
+            if st["last"] is not None:
+                st["badge"] = (st["last"].to_square, sym, kind)
+        st["ev"] = ev
+        st["ticker"] = TICKER[int(now // 25) % len(TICKER)]
         if reveal:
-            h = rec["game"].headers; res = h.get("Result", "*")
+            res = h.get("Result", "*")
             text = {"1-0": f"{short(h.get('White'))} wins", "0-1": f"{short(h.get('Black'))} wins", "1/2-1/2": "Draw"}.get(res, "Game over")
             sub = {"1-0": "1-0", "0-1": "0-1", "1/2-1/2": "½-½"}.get(res, res) + f"  ·  {(rec['n'] + 1) // 2} moves"
-            st["banner"] = (text, sub)
+            lines = []
+            if self.stats:
+                s = self.stats
+                lines.append(f"Accuracy   {short(h.get('White'))} {s['acc_white']:.0f}%   ·   {short(h.get('Black'))} {s['acc_black']:.0f}%")
+                bw, bb = s["cnt_white"], s["cnt_black"]
+                lines.append(f"Blunders {bw['blunder']}-{bb['blunder']}   ·   Mistakes {bw['mistake']}-{bb['mistake']}   ·   Brilliant {bw['brilliant']}-{bb['brilliant']}")
+                if s["turning"]:
+                    loss, k, san, white = s["turning"]
+                    lines.append(f"Turning point: {(k + 1) // 2}.{'' if white else '..'}{san}  (-{loss:.0f}% win chance)")
+            st["banner"] = (text, sub, lines)
         self.last_st = st
         return st
 

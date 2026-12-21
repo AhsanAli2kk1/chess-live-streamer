@@ -89,3 +89,17 @@ def upload_video(path, title, description, privacy="public"):
         r2 = requests.put(r.headers["Location"], headers={"Content-Type": "video/mp4"}, data=f.read(), timeout=300)
     r2.raise_for_status()
     return r2.json()["id"]
+
+
+def live_chat_id(bid):
+    h = {"Authorization": f"Bearer {_token()}"}
+    r = requests.get(f"{API}/liveBroadcasts", params={"part": "snippet", "id": bid}, headers=h, timeout=20)
+    r.raise_for_status()
+    items = r.json().get("items", [])
+    return items[0]["snippet"].get("liveChatId") if items else None
+
+
+def post_chat(chat_id, text):
+    h = {"Authorization": f"Bearer {_token()}"}
+    _post(f"{API}/liveChat/messages", params={"part": "snippet"}, headers=h, timeout=20,
+          json={"snippet": {"liveChatId": chat_id, "type": "textMessageEvent", "textMessageDetails": {"messageText": text[:200]}}})

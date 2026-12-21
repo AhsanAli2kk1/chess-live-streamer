@@ -93,3 +93,13 @@ GitHub's own `schedule` only fires a few times a day. So the `detect` job is a l
 minute for 330 minutes, and when it ends (game found, or time up) the `handoff` job dispatches the next run. There is always
 exactly one watcher alive (others exit at once). The cron entry is only a backup to restart the chain if it ever breaks.
 To stop everything: Actions -> cancel the running "live-chess-stream" run(s). To restart: Run workflow once.
+
+## Engagement layer (why people stay)
+The picture itself does the "commentary" (no voice needed):
+- **Win-chance bar + graph** (who is winning, how the game swung), engine best move as a green arrow.
+- **BLUNDER / MISTAKE / BRILLIANT alerts** with a !! / ?? badge on the piece, backed by an engine that analyses every move *ahead* of the screen (`evalbook.py`).
+- **GUESS THE MOVE** pause (up to `QUIZ_MAX` per game): the board freezes with a countdown, viewers answer in the chat, then the real move is revealed.
+- **Result card** after every game: winner, accuracy of both players, blunders/mistakes/brilliant counts, turning point.
+- Rotating prompts (predict W/B/D, like, subscribe) and a welcome + result message in the live chat (`CHAT_MAX` per stream).
+- Titles/descriptions that say what the stream offers; player photos (Wikimedia) in thumbnails with credits.
+Tunables: `QUIZ_MAX`, `QUIZ_FAST`, `QUIZ_CLASSICAL`, `FLASH_SECONDS`, `CHAT_ENABLED`, `CHAT_MAX` (repo variables / env).
