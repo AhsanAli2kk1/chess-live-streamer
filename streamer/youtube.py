@@ -103,3 +103,32 @@ def post_chat(chat_id, text):
     h = {"Authorization": f"Bearer {_token()}"}
     _post(f"{API}/liveChat/messages", params={"part": "snippet"}, headers=h, timeout=20,
           json={"snippet": {"liveChatId": chat_id, "type": "textMessageEvent", "textMessageDetails": {"messageText": text[:200]}}})
+
+
+def update_video(vid, title, description, tags, category="20", lang="en"):
+    """Set title / description / tags / category / language of a broadcast (it is a video resource)."""
+    h = {"Authorization": f"Bearer {_token()}"}
+    body = {"id": vid, "snippet": {"title": title[:100], "description": description, "tags": tags, "categoryId": str(category),
+                                   "defaultLanguage": lang, "defaultAudioLanguage": lang}}
+    r = requests.put(f"{API}/videos", params={"part": "snippet"}, headers=h, json=body, timeout=30)
+    if r.status_code >= 400:
+        raise RuntimeError(f"YouTube API {r.status_code}: {r.text[:300]}")
+
+
+def ensure_playlist(title, description):
+    """Id of the channel's playlist with this title (created if missing): groups live games into a binge-able series."""
+    h = {"Authorization": f"Bearer {_token()}"}
+    r = requests.get(f"{API}/playlists", params={"part": "snippet", "mine": "true", "maxResults": 50}, headers=h, timeout=30)
+    r.raise_for_status()
+    for it in r.json().get("items", []):
+        if it["snippet"]["title"] == title:
+            return it["id"]
+    c = _post(f"{API}/playlists", params={"part": "snippet,status"}, headers=h, timeout=30,
+              json={"snippet": {"title": title, "description": description, "defaultLanguage": "en"}, "status": {"privacyStatus": "public"}})
+    return c.json()["id"]
+
+
+def add_to_playlist(pid, vid):
+    h = {"Authorization": f"Bearer {_token()}"}
+    _post(f"{API}/playlistItems", params={"part": "snippet"}, headers=h, timeout=30,
+          json={"snippet": {"playlistId": pid, "resourceId": {"kind": "youtube#video", "videoId": vid}}})

@@ -9,6 +9,7 @@ import chess, chess.pgn
 from PIL import Image
 from . import config as C, lichess, render, render_v, youtube
 from .evalbook import EvalBook
+from . import seo
 from .commentary import Commentator
 from .player import Player, game_state, clamp
 
@@ -147,7 +148,7 @@ def run(args):
     st = pl.view(games, time.time())
     if st is None: print("No game to show."); sh.finished = True; book.stop(); return 0
 
-    bid, sink = None, None
+    bid, sink, meta, pid, pl_url, kind, wcc, seo_ok = None, None, None, None, None, "", False, "off"
     from .commentary import short as _short
     if not args.dry_run and youtube.api_enabled():   # never start a 2nd broadcast of an event that is already live on the channel
         try:
@@ -157,11 +158,6 @@ def run(args):
         except Exception as e:
             print(f"::warning title=duplicate check failed::{e}")
     if not args.dry_run:
-        # one game (World Championship): names in the title; many games (fast events): the event name, games change over time
-        hook = "Win Chance, Blunder Alerts & Guess the Move"
-        names = f"{_short(st['white'])} vs {_short(st['black'])} | " if lichess.is_wcc(tour_name) else ""
-        title = f"🔴 LIVE: {names}{event}"[:100 - len(hook) - 3] + f" | {hook}"
-        if vertical: title = f"🔴 LIVE: {names}{event}"[:90] + " #Shorts"
         thumb = None
         try:                                           # build the thumbnail first so photo credits can go in the description
             from .thumbnail import make_thumbnail, CREDITS
@@ -169,16 +165,17 @@ def run(args):
         except Exception as e:
             CREDITS = []
             print(f"::warning title=thumbnail failed::{type(e).__name__}: {e}")
-        credit_txt = ("\n\nPlayer photos (Wikimedia Commons): " + "; ".join(CREDITS)) if CREDITS else ""
-        desc = (f"{event}: every game shown move by move, never skipping a move, about {int(C.LAG_FAST)} seconds behind the live feed so it is easy to follow.\n\n"
-                "What you will see:\n"
-                "- WIN CHANCE bar: who is winning right now, and the engine's best move (green arrow)\n"
-                "- BLUNDER / MISTAKE / BRILLIANT alerts the moment they happen\n"
-                "- GUESS THE MOVE challenges: type your move in the chat before it is played\n"
-                "- Result card after every game with accuracy and the turning point\n\n"
-                "Predict the winner in the chat: W (White), B (Black) or D (Draw). Like and subscribe so you never miss a game!\n\n"
-                "Unofficial stream: no official video or audio is used. Moves and clocks via the Lichess broadcast feed.\nLichess round: "
-                + str(round_id) + credit_txt + "\n\n#chess #livechess #chessstream" + (" #Shorts" if vertical else ""))
+        wcc = lichess.is_wcc(tour_name); kind = seo.kind_label(tour_name, wcc)
+        if youtube.api_enabled() and C.SEO_ENABLED:    # a clearly named playlist per format = a binge-able series
+            try:
+                pid = youtube.ensure_playlist(
+                    "Live Chess Shorts: Blitz, Rapid & World Championship (Vertical)" if vertical else "Live Chess: World Championship, Blitz & Rapid Games",
+                    "Live chess games shown move by move with win chance, blunder alerts and guess-the-move challenges. New games are added automatically.")
+                pl_url = f"https://www.youtube.com/playlist?list={pid}"
+            except Exception as e:
+                print(f"::warning title=playlist failed::{type(e).__name__}: {str(e)[:150]}")
+        meta = seo.live_meta(st, tour_name, round_name, kind, wcc, vertical, C.LAG_FAST, pl_url, CREDITS, round_id)
+        title, desc = meta["title"], meta["description"]
         if youtube.api_enabled():
             if vertical: time.sleep(10)   # stagger so the two broadcasts are not created at the same instant
             b = youtube.create_broadcast(title, desc); bid, sink = b["broadcast_id"], b["rtmp_url"]
@@ -189,6 +186,16 @@ def run(args):
                     print("Thumbnail set")
                 except Exception as e:  # never let a thumbnail problem stop the stream
                     print(f"::warning title=thumbnail upload failed::{type(e).__name__}: {e}")
+            if C.SEO_ENABLED and meta:
+                try:
+                    youtube.update_video(bid, title, desc, meta["tags"], C.CATEGORY_ID); seo_ok = "tags+category set"
+                except Exception as e:
+                    seo_ok = f"update failed: {str(e)[:120]}"
+                if pid:
+                    try:
+                        youtube.add_to_playlist(pid, bid); seo_ok += "; in playlist"
+                    except Exception as e:
+                        seo_ok += f"; playlist add failed: {str(e)[:80]}"
         elif C.YT_STREAM_KEY:
             sink = f"rtmp://a.rtmp.youtube.com/live2/{C.YT_STREAM_KEY}"
         else:
@@ -200,6 +207,7 @@ def run(args):
     raw = Image.new("RGB", size, (24, 26, 30)).tobytes()
     t0, tick, nxt, pver, frame, cver, com = time.time(), 1.0 / C.FPS, time.time(), -1, None, -1, Commentator()
     last_sec, last_q, announced = -1, -1, set()
+    chapters, last_cur = [], None      # [{'t': offset s, 'w','b','res'}] one per game shown (for chapters + the final title)
     chat_q, chat_stop = queue.Queue(), threading.Event()
     if bid and C.CHAT_ENABLED:
         threading.Thread(target=chat_worker, args=(bid, chat_q, chat_stop), daemon=True).start()
@@ -213,7 +221,12 @@ def run(args):
             if pl.cur in games:                       # the engine analyses the game on screen, ahead of what is shown
                 book.feed(pl.cur, games[pl.cur]["game"], pl._is_fast(games[pl.cur])); book.set_focus(pl.cur)
             pl.tick(games, now)
+            if pl.cur != last_cur and pl.cur in games:
+                h_ = games[pl.cur]["game"].headers; last_cur = pl.cur
+                chapters.append({"t": 0 if not chapters else max(0, now - t0 - 5), "w": h_.get("White", "?"), "b": h_.get("Black", "?"), "res": ""})
             if pl.phase == "result" and pl.cur in games:
+                if chapters and not chapters[-1]["res"]:
+                    chapters[-1]["res"] = games[pl.cur]["game"].headers.get("Result", "*")
                 sh.recaps[pl.cur] = games[pl.cur]["game"]
                 if pl.cur not in announced:
                     announced.add(pl.cur)
@@ -238,12 +251,22 @@ def run(args):
     except BrokenPipeError:
         print("ffmpeg closed the pipe", file=sys.stderr)
     finally:
-        print(f"::notice title=stream summary::broadcast {bid}; games finished on screen: {len(announced)}; engine ok: {book.ok}; chat messages sent: {CHAT['sent']}; last chat error: {CHAT['err'] or 'none'}")
+        print(f"::notice title=stream summary::broadcast {bid}; games finished on screen: {len(announced)}; engine ok: {book.ok}; chat messages sent: {CHAT['sent']}; last chat error: {CHAT['err'] or 'none'}; SEO: {seo_ok}; keywords found: {len(meta['keywords']) if meta else 0}")
         sh.finished = True; book.stop(); chat_stop.set()
         try: ff.stdin.close()
         except Exception: pass
         ff.wait(timeout=60)
         if bid: youtube.complete_broadcast(bid)
+        if bid and meta and C.SEO_ENABLED and chapters:      # rewrite the recording's title/description so it can be found later
+            try:
+                done = [c for c in chapters if c["res"] and c["res"] != "*"]
+                chs = [(c["t"], f"{seo.short(c['w'])} vs {seo.short(c['b'])} ({c['res']})") for c in done]
+                fm = seo.final_meta(meta, tour_name, round_name, kind, wcc, [(c["w"], c["b"], c["res"]) for c in done], chs, vertical)
+                if fm:
+                    youtube.update_video(bid, fm["title"], fm["description"], fm["tags"], C.CATEGORY_ID)
+                    print(f"::notice title=final title::{fm['title']} | chapters: {len(chs)}")
+            except Exception as e:
+                print(f"::warning title=final update failed::{type(e).__name__}: {str(e)[:150]}")
     if C.AUTO_RECAP and not vertical and not args.dry_run and youtube.api_enabled() and sh.recaps:
         from .recap import post_recaps
         post_recaps(list(sh.recaps.values()), tour_name, round_name)

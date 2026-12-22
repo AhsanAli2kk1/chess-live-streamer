@@ -52,3 +52,5 @@ FLASH_SECONDS = float(env("FLASH_SECONDS", "4.5"))   # how long a BLUNDER / BRIL
 GATE_SECONDS = float(env("GATE_SECONDS", "4"))       # max wait for the engine before showing a move anyway
 CHAT_ENABLED = env("CHAT_ENABLED", "true").lower() in ("1", "true", "yes")   # welcome + result messages in the live chat
 CHAT_MAX = int(env("CHAT_MAX", "12"))                                          # max chat messages per stream (API quota)
+SEO_ENABLED = env("SEO_ENABLED", "true").lower() in ("1", "true", "yes")   # keyword-researched titles, tags, hashtags, playlist, chapters
+CATEGORY_ID = env("CATEGORY_ID", "20")                                      # 20 = Gaming, 17 = Sports, 27 = Education
