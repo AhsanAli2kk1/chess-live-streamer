@@ -15,7 +15,7 @@ def _post(url, **kw):
             break
         time.sleep(3 * (i + 1))
     if r.status_code >= 400:
-        raise RuntimeError(f"YouTube API {r.status_code}: {r.text[:300]}")
+        raise RuntimeError(f"YouTube API {r.status_code}: " + " ".join(r.text.split())[:300])
     return r
 
 
@@ -132,3 +132,16 @@ def add_to_playlist(pid, vid):
     h = {"Authorization": f"Bearer {_token()}"}
     _post(f"{API}/playlistItems", params={"part": "snippet"}, headers=h, timeout=30,
           json={"snippet": {"playlistId": pid, "resourceId": {"kind": "youtube#video", "videoId": vid}}})
+
+
+def quota_ok():
+    """(ok, reason). One cheap call; quotaExceeded means the daily YouTube API allowance is used up (resets 08:00 UTC)."""
+    h = {"Authorization": f"Bearer {_token()}"}
+    r = requests.get(f"{API}/liveBroadcasts", params={"part": "id", "mine": "true", "maxResults": 1}, headers=h, timeout=20)
+    if r.status_code == 200:
+        return True, ""
+    try:
+        reasons = [e.get("reason") for e in r.json().get("error", {}).get("errors", [])]
+    except Exception:
+        reasons = []
+    return False, ",".join(x for x in reasons if x) or str(r.status_code)

@@ -31,6 +31,9 @@ jobs:
       VERTICAL_STREAMS: ${{ vars.VERTICAL_STREAMS }}
       FALLBACK_ANY: ${{ vars.FALLBACK_ANY }}
       GITHUB_TOKEN: ${{ github.token }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_LIVE_REFRESH_TOKEN: ${{ secrets.YT_LIVE_REFRESH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -78,8 +81,9 @@ jobs:
       TOUR_NAME: ${{ matrix.round.tour_name }}
       ROUND_NAME: ${{ matrix.round.round_name }}
       LAYOUT: ${{ matrix.round.layout }}
-      BROADCAST_PRIVACY: ${{ vars.BROADCAST_PRIVACY }}
-      MAX_SECONDS: ${{ vars.MAX_SECONDS }}
+      # test-only settings apply to MANUAL round runs only, never to automatic streams
+      BROADCAST_PRIVACY: ${{ matrix.round.auto == '' && vars.BROADCAST_PRIVACY || '' }}
+      MAX_SECONDS: ${{ matrix.round.auto == '' && vars.MAX_SECONDS || '' }}
       AUTO_RECAP: ${{ vars.AUTO_RECAP }}
     steps:
       - uses: actions/checkout@v4
@@ -101,8 +105,11 @@ jobs:
           ldconfig -p | grep -q libgthread-2.0.so.0 || need="$need libglib2.0-0"
           echo "missing packages:${need:- none}"
           if [ -n "$need" ]; then
-            sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -qq
-            sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq --no-install-recommends $need
+            for i in 1 2 3; do
+              timeout 150 sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 update -qq \
+                && timeout 240 sudo -E apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=20 install -y -qq --no-install-recommends $need && break
+              echo "apt attempt $i failed, retrying"; sleep 5
+            done
           fi
           ffmpeg -version | head -1
       - name: Stream to YouTube

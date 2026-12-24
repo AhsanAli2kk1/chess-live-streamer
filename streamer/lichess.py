@@ -192,7 +192,7 @@ def pick_streams(allow_fast=True):
     best = None
     for r in live[:10]:
         try:
-            ongoing = [g for g in fetch_round_games(r["round_id"]) if g.headers.get("Result", "*") == "*"]
+            ongoing = [g for g in fetch_round_games(r["round_id"]) if g.headers.get("Result", "*") == "*" and next(iter(g.mainline()), None) is not None]
         except Exception:
             continue
         if not ongoing:

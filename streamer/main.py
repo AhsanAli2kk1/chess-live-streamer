@@ -136,7 +136,7 @@ def run(args):
     while not sh.games and not sh.finished: time.sleep(0.5)
     if not sh.games: return 1
     with sh.lock: games = dict(sh.games)
-    live = any(r["game"].headers.get("Result", "*") == "*" for r in games.values())
+    live = any(r["game"].headers.get("Result", "*") == "*" and r["n"] > 0 for r in games.values())
     if not live and not args.pgn and (args.auto or not args.round_id):
         print("Round has no game in progress; not creating a broadcast."); sh.finished = True; book.stop(); return 0
 
@@ -178,7 +178,12 @@ def run(args):
         title, desc = meta["title"], meta["description"]
         if youtube.api_enabled():
             if vertical: time.sleep(10)   # stagger so the two broadcasts are not created at the same instant
-            b = youtube.create_broadcast(title, desc); bid, sink = b["broadcast_id"], b["rtmp_url"]
+            try:
+                b = youtube.create_broadcast(title, desc); bid, sink = b["broadcast_id"], b["rtmp_url"]
+            except Exception as e:
+                msg = str(e)
+                print(f"::error title=could not create the YouTube broadcast::{'QUOTA EXHAUSTED (resets 08:00 UTC) - ' if 'quotaExceeded' in msg or '403' in msg else ''}{msg[:200]}")
+                sh.finished = True; book.stop(); return 3
             print("YouTube broadcast:", f"https://youtube.com/watch?v={bid}")
             if thumb:
                 try:
@@ -209,7 +214,7 @@ def run(args):
     last_sec, last_q, announced = -1, -1, set()
     chapters, last_cur = [], None      # [{'t': offset s, 'w','b','res'}] one per game shown (for chapters + the final title)
     chat_q, chat_stop = queue.Queue(), threading.Event()
-    if bid and C.CHAT_ENABLED:
+    if bid and C.CHAT_ENABLED and not vertical:
         threading.Thread(target=chat_worker, args=(bid, chat_q, chat_stop), daemon=True).start()
         chat_q.put("Welcome! Every move is shown one by one. Predict the winner: type W (White), B (Black) or D (Draw). "
                    "Watch for BLUNDER alerts and GUESS THE MOVE challenges!")
@@ -256,7 +261,7 @@ def run(args):
         try: ff.stdin.close()
         except Exception: pass
         ff.wait(timeout=60)
-        if bid: youtube.complete_broadcast(bid)
+        # (no explicit "complete": enableAutoStop ends the broadcast when the stream stops - saves quota)
         if bid and meta and C.SEO_ENABLED and chapters:      # rewrite the recording's title/description so it can be found later
             try:
                 done = [c for c in chapters if c["res"] and c["res"] != "*"]

@@ -103,3 +103,14 @@ The picture itself does the "commentary" (no voice needed):
 - Rotating prompts (predict W/B/D, like, subscribe) and a welcome + result message in the live chat (`CHAT_MAX` per stream).
 - Titles/descriptions that say what the stream offers; player photos (Wikimedia) in thumbnails with credits.
 Tunables: `QUIZ_MAX`, `QUIZ_FAST`, `QUIZ_CLASSICAL`, `FLASH_SECONDS`, `CHAT_ENABLED`, `CHAT_MAX` (repo variables / env).
+
+## Safeguards (what went wrong on Dec 23 and how it is prevented)
+Leftover test variables (`MAX_SECONDS`, `BROADCAST_PRIVACY`) cut every stream to ~5 minutes and made it unlisted; the watcher kept
+restarting the same round and burned the daily YouTube API quota (10,000 units, resets 08:00 UTC). Now:
+- test variables only apply to *manual* `round_id` runs, never to automatic streams;
+- a round whose last stream failed or ended early is not restarted for 45 minutes;
+- if 4+ streams failed/ended early recently, the watcher pauses (circuit breaker);
+- before starting, the watcher probes the YouTube quota and waits if it is exhausted;
+- a round only counts as live if a game in it already has moves; apt installs retry;
+- less quota per stream (no explicit "complete" call, chat only on the horizontal stream, `CHAT_MAX` 3).
+`yt-check` (Actions -> Run workflow) prints whether the YouTube API works and, if not, the exact reason.

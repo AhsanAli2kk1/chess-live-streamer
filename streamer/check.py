@@ -6,7 +6,7 @@ WATCH_MIN minutes (default 330), then the workflow starts the next watcher (see 
 - if a stream is already running: do nothing, except that the World Chess Championship replaces a lower-priority stream;
 - otherwise stream the World Chess Championship or the best fast game as soon as one is live."""
 import json, os, time
-from . import lichess, running
+from . import lichess, running, youtube
 from .config import MAX_STREAMS, VERTICAL_STREAMS, FALLBACK_ANY
 
 
@@ -33,6 +33,19 @@ def write(rounds):
             f.write(f"rounds={json.dumps(slim)}\nlive={'true' if slim else 'false'}\n")
 
 
+def guard(rounds):
+    """Safety checks before starting a stream: no restart loops, and no attempt while the YouTube quota is used up."""
+    jobs = safe(running.recent_stream_jobs, [])
+    if running.breaker_open(jobs):
+        return [], "several streams failed or were cut short in the last 45 min - pausing to protect the YouTube quota"
+    if running.round_cooling(rounds[0]["round_id"], jobs):
+        return [], f"{rounds[0]['tour_name']} {rounds[0]['round_name']}: its last stream ended early or failed - cooling down 45 min"
+    ok, why = safe(youtube.quota_ok, (True, ""))
+    if not ok:
+        return [], f"YouTube API not available ({why}) - quotaExceeded resets daily at 08:00 UTC; waiting"
+    return rounds, ""
+
+
 def safe(fn, default):
     try:
         return fn()
@@ -53,10 +66,14 @@ def main():
     minutes = int(os.environ.get("WATCH_MIN") or 330)
     deadline = time.time() + minutes * 60
     print(f"::notice title=watcher::watching Lichess every minute for {minutes} min")
-    rounds, announced = [], False
+    rounds, announced, last_note = [], False, ""
     while True:
         streams = safe(running.running_streams, [])
         rounds = pick_once()
+        if rounds and not streams:
+            rounds, note = guard(rounds)
+            if note and note != last_note:
+                print(f"::notice title=holding back::{note}"); last_note = note
         if streams:
             if rounds and lichess.is_wcc(rounds[0]["tour_name"]) and not any(lichess.is_wcc(s["name"]) for s in streams):
                 for run_id in sorted({s["run_id"] for s in streams}):
