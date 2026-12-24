@@ -73,7 +73,7 @@ def start_ffmpeg(sink, dry_run, seconds, size=None, bitrate=None, out_size=None)
     size, bitrate = size or (C.W, C.H), bitrate or C.VIDEO_BITRATE
     kbps = int("".join(ch for ch in bitrate if ch.isdigit()))
     cmd = ["ffmpeg", "-loglevel", "warning", "-y",
-           "-use_wallclock_as_timestamps", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-i", "-"]
+           "-use_wallclock_as_timestamps", "1", "-thread_queue_size", "128", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-i", "-"]
     audio = None
     try: audio = build_audio()
     except Exception as e: print(f"::warning title=music::{e}")
